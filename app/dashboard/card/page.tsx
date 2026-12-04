@@ -221,10 +221,17 @@ export default function MembershipCardPage() {
         if (termError) throw termError;
         if (cardError) throw cardError;
 
-        if (!term || !membershipCard) {
-          throw new Error(
-            "Your membership card record could not be found. Please contact SCI4O administration."
-          );
+        if (!term) {
+          throw new Error("Your membership term could not be found. Please contact SCI4O administration.");
+        }
+
+        // Older versions could create a card without an ID photograph. Treat
+        // those records as awaiting photo completion so the member can receive
+        // a proper photo-backed card; the issuance RPC will supersede the old
+        // empty-photo card safely.
+        if (!membershipCard || !membershipCard.avatar_snapshot_path) {
+          window.location.replace("/dashboard/id-photo");
+          return;
         }
 
         // New cards carry an immutable identity snapshot. Do not silently use

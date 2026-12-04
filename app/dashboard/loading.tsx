@@ -1,9 +1,5 @@
-import Sci4OLoader from "@/components/sci4o-loader";
+import RouteLoading from "@/components/route-loading";
 
 export default function Loading() {
-  return (
-    <main className="page-loading" aria-label="Loading member dashboard">
-      <Sci4OLoader label="Loading your member workspace…" />
-    </main>
-  );
+  return <RouteLoading label="Loading membership payments…" layout="form" />;
 }

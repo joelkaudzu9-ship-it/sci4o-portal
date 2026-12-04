@@ -14,7 +14,6 @@ import {
   LoaderCircle,
   Save,
   ShieldCheck,
-  UserRound,
 } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
@@ -25,7 +24,6 @@ import IdentityLockNotice, {
 } from "@/components/identity-lock-notice";
 import RouteLoading from "@/components/route-loading";
 import Image from "next/image";
-import ProfilePhotoUpload from "./profile-photo-upload";
 
 type Profile = {
   id: string;
@@ -34,7 +32,6 @@ type Profile = {
   programme: string;
   academic_year: string;
   phone: string | null;
-  avatar_path: string | null;
 };
 
 const programmes = [
@@ -85,7 +82,6 @@ function Field({
 export default function ProfilePage() {
   const { toast } = useToast();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   const [fullName, setFullName] = useState("");
   const [programme, setProgramme] = useState("");
@@ -127,7 +123,7 @@ export default function ProfilePage() {
       const { data, error: profileError } = await supabase
         .from("profiles")
         .select(
-          "id, full_name, student_number, programme, academic_year, phone, avatar_path"
+          "id, full_name, student_number, programme, academic_year, phone"
         )
         .eq("id", user.id)
         .maybeSingle();
@@ -230,36 +226,6 @@ export default function ProfilePage() {
     };
   }, [profile?.id, supabase]);
 
-  useEffect(() => {
-    let active = true;
-
-    async function loadPhoto() {
-      if (!profile?.avatar_path) {
-        setPhotoUrl(null);
-        return;
-      }
-
-      const { data, error: photoError } = await supabase.storage
-        .from("member-photos")
-        .createSignedUrl(profile.avatar_path, 3600);
-
-      if (!active) return;
-
-      if (photoError) {
-        console.error("Profile photo loading failed:", photoError);
-        setPhotoUrl(null);
-        return;
-      }
-
-      setPhotoUrl(data.signedUrl);
-    }
-
-    loadPhoto();
-
-    return () => {
-      active = false;
-    };
-  }, [profile?.avatar_path, supabase]);
 
   // True when the form differs from what is saved.
   const isDirty = profile
@@ -322,7 +288,7 @@ export default function ProfilePage() {
         )
         .eq("id", profile.id)
         .select(
-          "id, full_name, student_number, programme, academic_year, phone, avatar_path"
+          "id, full_name, student_number, programme, academic_year, phone"
         )
         .single();
 
@@ -426,26 +392,13 @@ export default function ProfilePage() {
         </div>
 
         {/*
-          Mobile order: identity card, photo + form, protected-info note.
-          Desktop: identity + note stack in the left column, form on the right.
+          Mobile order: identity card and profile form.
+          Desktop: identity + protected-info note on the left, form on the right.
         */}
         <div className="grid gap-4 sm:gap-6 lg:grid-cols-[280px_1fr] lg:grid-rows-[auto_1fr] lg:items-start">
           {/* IDENTITY CARD */}
           <aside className="rounded-2xl border border-white/90 bg-white/90 p-4 shadow-[0_14px_40px_rgba(16,38,92,0.06)] backdrop-blur sm:p-6 lg:col-start-1 lg:row-start-1">
             <div className="flex items-center gap-4 lg:flex-col lg:items-start lg:gap-0">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E5EAF0] bg-[#EDF2FA] text-[#10265C] lg:mb-5 lg:h-24 lg:w-24">
-                {photoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={photoUrl}
-                    alt={`${profile.full_name} profile`}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <UserRound size={30} strokeWidth={1.5} />
-                )}
-              </div>
-
               <div className="min-w-0">
                 <h2 className="break-words text-base font-bold text-[#10265C] sm:text-lg">
                   {profile.full_name}
@@ -461,14 +414,8 @@ export default function ProfilePage() {
             </div>
           </aside>
 
-          {/* PHOTO + FORM */}
+          {/* PROFILE FORM */}
           <div className="space-y-4 sm:space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            <ProfilePhotoUpload
-              userId={profile.id}
-              initialPath={profile.avatar_path}
-              locked={locked}
-            />
-
             <section className="rounded-2xl border border-white/90 bg-white/95 p-5 shadow-[0_14px_40px_rgba(16,38,92,0.06)] backdrop-blur sm:p-8">
               <div className="mb-6 flex items-center gap-3 border-b border-[#EEF1F5] pb-5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EDF2FA] text-[#10265C]">
@@ -642,9 +589,9 @@ export default function ProfilePage() {
                   Protected information
                 </h3>
                 <p className="mt-1 text-xs leading-5 text-[#718096]">
-                  Your name, student number, programme, academic year and
-                  profile photo stay fixed for your membership year. Contact
-                  an administrator if something needs correcting.
+                  Your name, student number, programme and academic year stay
+                  fixed for your membership year. Contact an administrator if
+                  something needs correcting.
                 </p>
               </div>
             </div>
