@@ -130,7 +130,6 @@ export default function PaymentsPage() {
   const [selectedTermId, setSelectedTermId] = useState("");
   const [selectedMembershipId, setSelectedMembershipId] = useState("");
   const [selectedMethod, setSelectedMethod] = useState("");
-  const [transactionReference, setTransactionReference] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
 
   const activeTerm = terms.find((term) => term.id === selectedTermId);
@@ -157,7 +156,6 @@ export default function PaymentsPage() {
     !approvedPayment &&
     Boolean(activeTerm) &&
     Boolean(selectedMethod) &&
-    Boolean(transactionReference.trim()) &&
     Boolean(proofFile);
 
   const loadData = useCallback(async () => {
@@ -277,7 +275,6 @@ export default function PaymentsPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load / reset on term change
     setSelectedMembershipId(existing?.id ?? "");
     setSelectedMethod("");
-    setTransactionReference("");
     setProofFile(null);
     setError("");
     setSuccess("");
@@ -385,7 +382,7 @@ export default function PaymentsPage() {
           amount: activeTerm.membership_fee,
           currency: "MWK",
           payment_method: selectedMethod,
-          transaction_reference: transactionReference.trim(),
+          transaction_reference: null,
           proof_path: filePath,
           status: "pending",
         });
@@ -397,7 +394,6 @@ export default function PaymentsPage() {
       );
       toast({ kind: "success", title: "Payment submitted", description: "Your payment is now awaiting verification." });
 
-      setTransactionReference("");
       setProofFile(null);
       setSelectedMethod("");
 
@@ -590,7 +586,7 @@ export default function PaymentsPage() {
                     </h2>
                     <p className="mt-1 text-sm leading-6 text-slate-500">
                       Pay using one of the available SCI4O accounts, then
-                      submit your transaction reference and proof.
+                      upload your payment receipt or screenshot for verification.
                     </p>
                   </div>
 
@@ -684,32 +680,12 @@ export default function PaymentsPage() {
                               );
                             })}
                           </div>
-
-                          <div className="mb-6">
-                            <label
-                              htmlFor="transaction-reference"
-                              className="mb-2 block text-sm font-semibold text-slate-700"
-                            >
-                              2. Transaction reference
-                            </label>
-                            <input
-                              id="transaction-reference"
-                              value={transactionReference}
-                              onChange={(event) =>
-                                setTransactionReference(event.target.value)
-                              }
-                              placeholder="Enter your transaction ID or reference"
-                              maxLength={120}
-                              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-[#1769E8] focus:ring-2 focus:ring-blue-100"
-                            />
-                          </div>
-
                           <div className="mb-7">
                             <label
                               htmlFor="payment-proof"
                               className="mb-2 block text-sm font-semibold text-slate-700"
                             >
-                              3. Proof of payment
+                              2. Proof of payment
                             </label>
                             <label
                               htmlFor="payment-proof"
@@ -872,11 +848,7 @@ export default function PaymentsPage() {
                               <StatusIcon className="h-3.5 w-3.5" />
                               {status.label}
                             </span>
-                            {payment.transaction_reference && (
-                              <span className="max-w-[130px] truncate font-mono text-xs text-slate-400">
-                                {payment.transaction_reference}
-                              </span>
-                            )}
+
                           </div>
 
                           {payment.review_note && (
