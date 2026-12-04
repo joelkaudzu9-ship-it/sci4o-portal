@@ -44,14 +44,15 @@ export default function SignOutButton() {
       onClick={signOut}
       disabled={loading}
       aria-busy={loading}
-      className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#e7ebf2] bg-white px-3 text-xs font-bold text-[#526176] shadow-[0_3px_12px_rgba(16,38,92,0.045)] transition hover:border-[#f0cfd2] hover:bg-[#fff7f7] hover:text-[#b4232c] disabled:cursor-wait disabled:opacity-60 sm:px-4"
+      aria-label="Sign out"
+      className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[#e7ebf2] bg-white px-3 text-xs font-bold text-[#526176] shadow-[0_3px_12px_rgba(16,38,92,0.045)] transition active:scale-95 hover:border-[#f0cfd2] hover:bg-[#fff7f7] hover:text-[#b4232c] disabled:cursor-wait disabled:opacity-60 sm:px-4"
     >
       {loading ? (
         <LoaderCircle size={16} className="animate-spin" />
       ) : (
         <LogOut size={16} />
       )}
-      <span>{loading ? "Signing out…" : "Sign out"}</span>
+      <span className="max-[359px]:hidden">{loading ? "Signing out…" : "Sign out"}</span>
     </button>
   );
 }

@@ -494,35 +494,35 @@ async function DashboardContent() {
 
 function DashboardHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-white/80 bg-white/90 shadow-[0_8px_30px_rgba(16,38,92,0.055)] backdrop-blur-xl">
-      <div className="mx-auto flex h-[72px] max-w-6xl items-center justify-between px-4 sm:h-[82px] sm:px-8">
-        <Link href="/" className="flex items-center gap-3">
+    <header className="sticky top-0 z-40 border-b border-white/80 bg-white/90 pt-[env(safe-area-inset-top)] shadow-[0_8px_30px_rgba(16,38,92,0.055)] backdrop-blur-xl">
+      <div className="mx-auto flex h-[64px] max-w-6xl items-center justify-between gap-2 px-3 min-[400px]:px-4 sm:h-[82px] sm:gap-4 sm:px-8">
+        <Link href="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <Image
             src="/sci4o-logo.png"
             alt="SCI4O logo"
             width={42}
             height={42}
             priority
-            className="h-11 w-11 rounded-2xl border border-[#e7edf6] bg-white p-1.5 object-contain shadow-[0_4px_14px_rgba(16,38,92,0.08)] sm:h-12 sm:w-12"
+            className="h-10 w-10 shrink-0 rounded-xl border border-[#e7edf6] bg-white p-1 object-contain shadow-[0_4px_14px_rgba(16,38,92,0.08)] sm:h-12 sm:w-12 sm:rounded-2xl sm:p-1.5"
           />
-          <div>
-            <p className="text-[15px] font-bold tracking-tight text-[#10265C]">
+          <div className="min-w-0 leading-tight">
+            <p className="truncate whitespace-nowrap text-[14px] font-bold tracking-tight text-[#10265C] sm:text-[15px]">
               SCI4O <span className="font-normal text-[#64748B]">Connect</span>
             </p>
-            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8491A5]">
+            <p className="truncate whitespace-nowrap text-[9px] font-medium uppercase tracking-[0.14em] text-[#8491A5] sm:text-[10px] sm:tracking-[0.16em]">
               Member Portal
             </p>
           </div>
         </Link>
 
-        <div className="flex items-center gap-1 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <Link
             href="/dashboard/profile"
             aria-label="My Profile"
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-[#526176] transition hover:bg-[#F5F7FA] hover:text-[#10265C]"
+            className="inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-lg px-2.5 text-sm font-medium text-[#526176] transition hover:bg-[#F5F7FA] hover:text-[#10265C] active:scale-95"
           >
             <UserRound size={18} />
-            <span className="hidden sm:inline">My Profile</span>
+            <span className="hidden whitespace-nowrap sm:inline">My Profile</span>
           </Link>
           <div className="h-6 w-px bg-[#E6EAF0]" />
           <SignOutButton />
