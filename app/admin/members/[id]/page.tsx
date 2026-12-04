@@ -321,6 +321,14 @@ export default async function MemberRecordPage({
               title="Personal and academic information"
               description="Profile details associated with this permanent member identity."
             >
+              <p className="mb-5 rounded-xl border border-[#F2E4BE] bg-[#FFF8E8] p-3 text-xs leading-5 text-[#6B4A00]">
+                <strong>Note for administrators:</strong> members cannot change
+                their name, student number, programme, academic year or photo
+                while a membership term is active. A correction made here or in
+                the database updates the profile only. A membership card that
+                has already been issued keeps the identity snapshot taken at
+                approval and is not rewritten automatically.
+              </p>
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 <Info
                   label="Full name"

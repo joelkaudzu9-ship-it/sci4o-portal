@@ -20,6 +20,9 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/toast-provider";
 import BackButton from "@/components/back-button";
+import IdentityLockNotice, {
+  IdentityLockedBanner,
+} from "@/components/identity-lock-notice";
 import RouteLoading from "@/components/route-loading";
 import Image from "next/image";
 import ProfilePhotoUpload from "./profile-photo-upload";
@@ -48,6 +51,9 @@ const programmes = [
 // 16px on mobile stops iOS from zooming the page when a field is focused.
 const fieldClass =
   "min-h-[48px] w-full rounded-lg border border-[#DCE2EA] bg-white px-4 py-3 text-base text-[#17243B] outline-none transition placeholder:text-[#A0ACBD] focus:border-[#5273A5] focus:ring-3 focus:ring-[#5273A5]/10 sm:text-sm";
+
+const lockedFieldClass =
+  "cursor-not-allowed border-[#E5EAF0] bg-[#F5F7FA] text-[#6B7A90] opacity-100";
 
 function Field({
   id,
@@ -91,6 +97,15 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
 
   const [supabase] = useState(() => createClient());
+
+  // Real lock status from the database (active membership whose term has not
+  // ended). The database trigger is the actual enforcement; this only mirrors
+  // it so members see the lock instead of hitting an error.
+  const [lock, setLock] = useState<{
+    status: "checking" | "locked" | "open";
+    until?: string;
+  }>({ status: "checking" });
+  const locked = lock.status === "locked";
 
   useEffect(() => {
     let active = true;
@@ -145,6 +160,77 @@ export default function ProfilePage() {
   }, [supabase]);
 
   useEffect(() => {
+    const userId = profile?.id;
+    if (!userId) return;
+    let active = true;
+
+    async function checkLock() {
+      try {
+        const { data: member, error: memberError } = await supabase
+          .from("members")
+          .select("id")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (memberError) throw memberError;
+        if (!member) {
+          if (active) setLock({ status: "open" });
+          return;
+        }
+
+        const { data: memberships, error: membershipError } = await supabase
+          .from("memberships")
+          .select("term_id")
+          .eq("member_id", member.id)
+          .eq("status", "active");
+        if (membershipError) throw membershipError;
+
+        const termIds = [
+          ...new Set(
+            (memberships ?? [])
+              .map((item) => item.term_id)
+              .filter((id): id is string => Boolean(id))
+          ),
+        ];
+        if (termIds.length === 0) {
+          if (active) setLock({ status: "open" });
+          return;
+        }
+
+        const { data: terms, error: termsError } = await supabase
+          .from("membership_terms")
+          .select("ends_on")
+          .in("id", termIds);
+        if (termsError) throw termsError;
+
+        const today = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Africa/Blantyre",
+        }).format(new Date());
+        const running = (terms ?? [])
+          .map((term) => term.ends_on as string)
+          .filter((end) => end && end >= today)
+          .sort();
+
+        if (!active) return;
+        setLock(
+          running.length
+            ? { status: "locked", until: running[running.length - 1] }
+            : { status: "open" }
+        );
+      } catch (err) {
+        // If the lookup fails, leave fields editable: the database still
+        // refuses prohibited changes and the save handler explains why.
+        console.error("Identity lock check failed:", err);
+        if (active) setLock({ status: "open" });
+      }
+    }
+
+    checkLock();
+    return () => {
+      active = false;
+    };
+  }, [profile?.id, supabase]);
+
+  useEffect(() => {
     let active = true;
 
     async function loadPhoto() {
@@ -177,9 +263,10 @@ export default function ProfilePage() {
 
   // True when the form differs from what is saved.
   const isDirty = profile
-    ? fullName.trim() !== profile.full_name ||
-      programme !== profile.programme ||
-      academicYear !== profile.academic_year ||
+    ? (!locked &&
+        (fullName.trim() !== profile.full_name ||
+          programme !== profile.programme ||
+          academicYear !== profile.academic_year)) ||
       phone.trim() !== (profile.phone || "")
     : false;
 
@@ -208,7 +295,7 @@ export default function ProfilePage() {
     const cleanName = fullName.trim();
     const cleanPhone = phone.trim();
 
-    if (!cleanName || !programme || !academicYear) {
+    if (!locked && (!cleanName || !programme || !academicYear)) {
       toast({
         kind: "error",
         title: "Missing information",
@@ -223,12 +310,16 @@ export default function ProfilePage() {
     try {
       const { data, error: updateError } = await supabase
         .from("profiles")
-        .update({
-          full_name: cleanName,
-          programme,
-          academic_year: academicYear,
-          phone: cleanPhone || null,
-        })
+        .update(
+          locked
+            ? { phone: cleanPhone || null }
+            : {
+                full_name: cleanName,
+                programme,
+                academic_year: academicYear,
+                phone: cleanPhone || null,
+              }
+        )
         .eq("id", profile.id)
         .select(
           "id, full_name, student_number, programme, academic_year, phone, avatar_path"
@@ -248,10 +339,26 @@ export default function ProfilePage() {
         description: "Your changes have been saved.",
       });
     } catch (err) {
-      const message = err instanceof Error
-        ? err.message
-        : "We could not save your profile. Please try again.";
-      toast({ kind: "error", title: "Profile not saved", description: message });
+      const raw =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "";
+      const looksLocked = /locked|identity|active (membership|term)/i.test(raw);
+
+      if (looksLocked) {
+        // The database refused an identity change: re-sync the lock banner.
+        setLock((current) =>
+          current.status === "locked" ? current : { status: "locked" }
+        );
+      }
+
+      toast({
+        kind: "error",
+        title: looksLocked ? "Details are locked" : "Profile not saved",
+        description: looksLocked
+          ? "Your identity details are fixed for this membership year. Contact an administrator to correct a mistake."
+          : raw || "We could not save your profile. Please try again.",
+      });
     } finally {
       setSaving(false);
     }
@@ -359,6 +466,7 @@ export default function ProfilePage() {
             <ProfilePhotoUpload
               userId={profile.id}
               initialPath={profile.avatar_path}
+              locked={locked}
             />
 
             <section className="rounded-2xl border border-white/90 bg-white/95 p-5 shadow-[0_14px_40px_rgba(16,38,92,0.06)] backdrop-blur sm:p-8">
@@ -376,12 +484,24 @@ export default function ProfilePage() {
                 </div>
               </div>
 
+              {lock.status === "locked" ? (
+                <IdentityLockedBanner until={lock.until} className="mb-5" />
+              ) : lock.status === "open" ? (
+                <IdentityLockNotice className="mb-5" />
+              ) : null}
+
               <form onSubmit={handleSave} noValidate={false}>
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Field id="full-name" label="Full name *">
+                  <Field
+                    id="full-name"
+                    label="Full name *"
+                    hint={locked ? "Locked for this membership year." : undefined}
+                  >
                     <input
                       id="full-name"
                       required
+                      disabled={locked}
+                      aria-disabled={locked}
                       value={fullName}
                       onChange={(event) => {
                         setFullName(event.target.value);
@@ -389,14 +509,14 @@ export default function ProfilePage() {
                       }}
                       placeholder="Enter your full name"
                       autoComplete="name"
-                      className={fieldClass}
+                      className={`${fieldClass} ${locked ? lockedFieldClass : ""}`}
                     />
                   </Field>
 
                   <Field
                     id="student-number"
                     label="Student number"
-                    hint="Contact an administrator to correct this."
+                    hint={locked ? "Locked for this membership year." : "Contact an administrator to correct this."}
                   >
                     <input
                       id="student-number"
@@ -411,16 +531,18 @@ export default function ProfilePage() {
                     id="programme"
                     label="Programme *"
                     className="sm:col-span-2"
+                    hint={locked ? "Locked for this membership year." : undefined}
                   >
                     <select
                       id="programme"
                       required
+                      disabled={locked}
                       value={programme}
                       onChange={(event) => {
                         setProgramme(event.target.value);
                         touch();
                       }}
-                      className={fieldClass}
+                      className={`${fieldClass} ${locked ? lockedFieldClass : ""}`}
                     >
                       <option value="">Select your programme</option>
                       {programmes.map((item) => (
@@ -434,16 +556,21 @@ export default function ProfilePage() {
                     </select>
                   </Field>
 
-                  <Field id="academic-year" label="Academic year *">
+                  <Field
+                    id="academic-year"
+                    label="Academic year *"
+                    hint={locked ? "Locked for this membership year." : undefined}
+                  >
                     <select
                       id="academic-year"
                       required
+                      disabled={locked}
                       value={academicYear}
                       onChange={(event) => {
                         setAcademicYear(event.target.value);
                         touch();
                       }}
-                      className={fieldClass}
+                      className={`${fieldClass} ${locked ? lockedFieldClass : ""}`}
                     >
                       <option value="">Select your academic year</option>
                       {Array.from({ length: 7 }, (_, index) => (
@@ -515,9 +642,9 @@ export default function ProfilePage() {
                   Protected information
                 </h3>
                 <p className="mt-1 text-xs leading-5 text-[#718096]">
-                  Your student number is linked to your account and cannot be
-                  changed here. Contact an administrator if it needs
-                  correction.
+                  Your name, student number, programme, academic year and
+                  profile photo stay fixed for your membership year. Contact
+                  an administrator if something needs correcting.
                 </p>
               </div>
             </div>

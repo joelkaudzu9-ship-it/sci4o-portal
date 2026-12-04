@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
+  Lock,
   LoaderCircle,
   Trash2,
   Upload,
@@ -15,6 +16,8 @@ import { useToast } from "@/components/toast-provider";
 type Props = {
   userId: string;
   initialPath: string | null;
+  /** True while an active membership term locks the profile photograph. */
+  locked?: boolean;
 };
 
 const MAX_FILE_SIZE = 3 * 1024 * 1024;
@@ -43,6 +46,7 @@ function getFriendlyError(err: unknown, fallback: string) {
 export default function ProfilePhotoUpload({
   userId,
   initialPath,
+  locked = false,
 }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const { toast } = useToast();
@@ -242,8 +246,9 @@ export default function ProfilePhotoUpload({
         </h2>
 
         <p className="mt-1 text-sm leading-6 text-[#718096]">
-          Upload a clear, recent photograph. It will appear on your official
-          SCI4O membership card.
+          {locked
+            ? "This photograph appears on your issued SCI4O membership card and is locked for this membership year."
+            : "Upload a clear, recent photograph. It will appear on your official SCI4O membership card. Once your membership is active it stays fixed for the membership year."}
         </p>
       </div>
 
@@ -267,6 +272,14 @@ export default function ProfilePhotoUpload({
         </div>
 
         <div className="min-w-0 flex-1">
+          {locked ? (
+            <p className="flex items-start gap-2 rounded-xl bg-[#F0F4FA] p-3 text-xs leading-5 text-[#46587A]">
+              <Lock size={15} className="mt-0.5 shrink-0" />
+              Locked until the next membership period. Contact an administrator if
+              your photograph needs correcting.
+            </p>
+          ) : (
+            <>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -313,6 +326,8 @@ export default function ProfilePhotoUpload({
             JPG, PNG or WEBP · Maximum 3 MB. A clear, front-facing portrait
             works best.
           </p>
+            </>
+          )}
         </div>
       </div>
     </section>

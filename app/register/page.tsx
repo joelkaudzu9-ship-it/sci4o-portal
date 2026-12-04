@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Check, ChevronDown, LoaderCircle, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/toast-provider";
+import IdentityLockNotice from "@/components/identity-lock-notice";
 import "./register-premium.css";
 
 const programmes = [
@@ -253,6 +254,8 @@ export default function RegisterPage() {
               <h2 className="text-sm font-bold text-[#10265c] mb-4">
                 Personal and academic information
               </h2>
+
+              <IdentityLockNotice className="mb-5" />
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <Field
