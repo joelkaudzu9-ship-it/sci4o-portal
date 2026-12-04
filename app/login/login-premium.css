@@ -266,3 +266,25 @@ main.auth-login-page {
   .login-shell { animation: none !important; }
   .login-field input, .login-submit, .login-password-toggle { transition: none !important; }
 }
+
+
+
+/* Password recovery styles — append to the existing login-premium.css. */
+.login-forgot-row{display:flex;justify-content:flex-end;margin-top:-12px}
+.login-forgot-row a{color:#315b98;font-size:12px;font-weight:750;text-decoration:none}
+.login-forgot-row a:hover{color:#d92735;text-decoration:underline}
+.auth-recovery-page{display:flex;min-height:100svh;align-items:center;justify-content:center;padding:40px 16px;background:#f4f7fb}
+.auth-recovery-card{width:min(100%,470px);padding:clamp(25px,5vw,44px);border:1px solid #d2dceb;border-radius:22px;background:#fff;box-shadow:0 26px 75px rgba(16,38,92,.10)}
+.auth-recovery-card h1{margin:17px 0 0;color:#10265c;font-size:clamp(30px,5vw,38px);font-weight:850;line-height:1.1}
+.auth-recovery-intro{margin:12px 0 28px;color:#7b879a;font-size:13px;line-height:1.75}
+.auth-recovery-form{display:grid;gap:18px}
+.auth-recovery-field{display:grid;gap:8px}
+.auth-recovery-field label{color:#42516b;font-size:11px;font-weight:750}
+.auth-recovery-field input{width:100%;min-height:52px;padding:0 15px;border:1px solid #dce3ed;border-radius:10px;background:#fff;color:#172b50;font-size:13px}
+.auth-recovery-field input:focus{border-color:#6f89b7;outline:3px solid rgba(50,91,153,.1)}
+.auth-recovery-message,.auth-recovery-error{padding:12px 14px;border-radius:9px;font-size:12px;line-height:1.6}
+.auth-recovery-message{border:1px solid #cce8dc;background:#f1fbf6;color:#176b4b}
+.auth-recovery-error{border:1px solid #f2caca;background:#fff5f5;color:#b42332}
+.auth-recovery-submit{display:flex;min-height:54px;align-items:center;justify-content:center;gap:10px;border:1px solid #193b78;border-radius:10px;background:linear-gradient(135deg,#10265c,#1b3c78);color:#fff;font-size:13px;font-weight:800;cursor:pointer}
+.auth-recovery-submit:disabled{opacity:.65;cursor:wait}
+.auth-recovery-back{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:24px;color:#315b98;font-size:12px;font-weight:750;text-decoration:none}
