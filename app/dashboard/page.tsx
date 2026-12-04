@@ -1,904 +1,621 @@
 
-"use client";
-
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import Link from "next/link";
+import Image from "next/image";
+import { redirect } from "next/navigation";
 import {
   ArrowRight,
+  BookOpen,
+  CalendarDays,
   CheckCircle2,
-  Clock3,
-  FileCheck2,
-  FileImage,
-  Landmark,
-  LoaderCircle,
-  LockKeyhole,
-  RefreshCw,
-  Smartphone,
-  UploadCloud,
-  XCircle,
+  CircleUserRound,
+  CreditCard,
+  FileText,
+  IdCard,
+  ShieldCheck,
+  UserRound,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { useToast } from "@/components/toast-provider";
-import BackButton from "@/components/back-button";
+
+import { createClient } from "@/lib/supabase/server";
+import SignOutButton from "./sign-out-button";
 import Sci4OLoader from "@/components/sci4o-loader";
 
-type MembershipTerm = {
-  id: string;
-  name: string;
-  academic_year: string;
-  starts_on: string;
-  ends_on: string;
-  membership_fee: number;
-  payment_instructions: string | null;
-  registration_open: boolean;
+export const metadata = {
+  title: "Member Dashboard | SCI4O Connect",
+  description: "Manage your KUHeS SCI4O membership.",
 };
 
-type PaymentMethod = {
-  id: string;
-  provider: "TNM Mpamba" | "Airtel Money" | "National Bank";
-  account_name: string;
-  account_number: string;
-  instructions: string | null;
-  enabled: boolean;
-  sort_order: number;
-};
-
-type Membership = {
-  id: string;
-  status: "pending" | "active" | "expired" | "suspended";
-  term_id: string | null;
-  created_at: string;
-};
-
-type Payment = {
-  id: string;
-  membership_id: string;
-  amount: number;
-  currency: string;
-  payment_method: string;
-  transaction_reference: string | null;
-  status: "pending" | "approved" | "rejected";
-  review_note: string | null;
-  created_at: string;
-};
-
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-
-const ACCEPTED_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "application/pdf",
+const dashboardLinks = [
+  {
+    title: "My Profile",
+    description: "Personal and academic details",
+    href: "/dashboard/profile",
+    icon: CircleUserRound,
+  },
+  {
+    title: "Membership Card",
+    description: "Your digital SCI4O ID",
+    href: "/dashboard/card",
+    icon: IdCard,
+  },
+  {
+    title: "Payments",
+    description: "Submit and track payments",
+    href: "/dashboard/payments",
+    icon: CreditCard,
+  },
+  {
+    title: "History",
+    description: "Past membership periods",
+    href: "/dashboard/history",
+    icon: FileText,
+  },
 ];
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-MW", {
+type Tone = "success" | "warning" | "danger" | "neutral";
+
+const toneStyles: Record<Tone, string> = {
+  success: "bg-[#E8F5EC] text-[#1F7A3E]",
+  warning: "bg-[#FFF4DB] text-[#8A5A00]",
+  danger: "bg-[#FDE8E8] text-[#B42318]",
+  neutral: "bg-[#EEF1F5] text-[#526176]",
+};
+
+function formatDate(value: string | null | undefined) {
+  if (!value) return "";
+  return new Date(`${value}T00:00:00`).toLocaleDateString("en-GB", {
     day: "numeric",
-    month: "long",
+    month: "short",
     year: "numeric",
-  }).format(new Date(value));
+  });
 }
 
-function formatMoney(value: number) {
-  return new Intl.NumberFormat("en-MW", {
-    maximumFractionDigits: 2,
-  }).format(value);
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<DashboardLoading />}>
+      <DashboardContent />
+    </Suspense>
+  );
 }
 
-function paymentStatus(status: Payment["status"]) {
-  if (status === "approved") {
-    return {
-      label: "Approved",
-      icon: CheckCircle2,
-      className: "bg-green-50 text-green-700",
-    };
+async function DashboardContent() {
+  await connection();
+
+  const supabase = await createClient();
+
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+
+  const userId = claimsData?.claims?.sub;
+
+  if (claimsError || !userId) {
+    redirect("/login");
   }
 
-  if (status === "rejected") {
-    return {
-      label: "Rejected",
-      icon: XCircle,
-      className: "bg-red-50 text-red-700",
-    };
+  // Check whether this user has an administrative role.
+  const { data: adminRole, error: adminRoleError } = await supabase
+    .from("admin_roles")
+    .select("role")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (adminRoleError) {
+    console.error("Dashboard admin role lookup failed:", adminRoleError);
   }
 
-  return {
-    label: "Under review",
-    icon: Clock3,
-    className: "bg-amber-50 text-amber-700",
-  };
-}
+  const isAdmin = Boolean(adminRole);
 
-function methodIcon(provider: string) {
-  return provider === "National Bank" ? Landmark : Smartphone;
-}
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select(
+      "id, full_name, student_number, programme, academic_year, phone, created_at"
+    )
+    .eq("id", userId)
+    .maybeSingle();
 
-export default function PaymentsPage() {
-  const { toast } = useToast();
-  const supabase = useMemo(() => createClient(), []);
-
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [startingApplication, setStartingApplication] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-
-  const [userId, setUserId] = useState("");
-  const [terms, setTerms] = useState<MembershipTerm[]>([]);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
-  const [memberships, setMemberships] = useState<Membership[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-
-  const [selectedTermId, setSelectedTermId] = useState("");
-  const [selectedMembershipId, setSelectedMembershipId] = useState("");
-  const [selectedMethod, setSelectedMethod] = useState("");
-  const [transactionReference, setTransactionReference] = useState("");
-  const [proofFile, setProofFile] = useState<File | null>(null);
-
-  const activeTerm = terms.find((term) => term.id === selectedTermId);
-
-  const currentMembership = memberships.find(
-    (membership) => membership.id === selectedMembershipId
-  );
-
-  const membershipPayments = payments.filter(
-    (payment) => payment.membership_id === selectedMembershipId
-  );
-
-  const pendingPayment = membershipPayments.find(
-    (payment) => payment.status === "pending"
-  );
-
-  const approvedPayment = membershipPayments.find(
-    (payment) => payment.status === "approved"
-  );
-
-  const canSubmitPayment =
-    Boolean(currentMembership) &&
-    !pendingPayment &&
-    !approvedPayment &&
-    Boolean(activeTerm) &&
-    Boolean(selectedMethod) &&
-    Boolean(transactionReference.trim()) &&
-    Boolean(proofFile);
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const {
-        data: { user },
-        error: authError,
-      } = await supabase.auth.getUser();
-
-      if (authError || !user) {
-        window.location.href = "/login";
-        return;
-      }
-
-      setUserId(user.id);
-
-      const [
-        termsResult,
-        methodsResult,
-        memberResult,
-      ] = await Promise.all([
-        supabase
-          .from("membership_terms")
-          .select(
-            "id, name, academic_year, starts_on, ends_on, membership_fee, payment_instructions, registration_open"
-          )
-          .eq("registration_open", true)
-          .order("starts_on", { ascending: false }),
-
-        supabase
-          .from("payment_methods")
-          .select(
-            "id, provider, account_name, account_number, instructions, enabled, sort_order"
-          )
-          .eq("enabled", true)
-          .order("sort_order", { ascending: true }),
-
-        supabase
-          .from("members")
-          .select("id")
-          .eq("user_id", user.id)
-          .maybeSingle(),
-      ]);
-
-      if (termsResult.error) throw termsResult.error;
-      if (methodsResult.error) throw methodsResult.error;
-      if (memberResult.error) throw memberResult.error;
-
-      const openTerms = (termsResult.data ?? []) as MembershipTerm[];
-      const availableMethods = (methodsResult.data ?? []) as PaymentMethod[];
-
-      setTerms(openTerms);
-      setMethods(availableMethods);
-
-      if (!selectedTermId && openTerms.length > 0) {
-        setSelectedTermId(openTerms[0].id);
-      }
-
-      if (memberResult.data) {
-        const membershipResult = await supabase
-          .from("memberships")
-          .select("id, status, term_id, created_at")
-          .eq("member_id", memberResult.data.id)
-          .not("term_id", "is", null)
-          .order("created_at", { ascending: false });
-
-        if (membershipResult.error) throw membershipResult.error;
-
-        const memberRecords = (membershipResult.data ?? []) as Membership[];
-        setMemberships(memberRecords);
-
-        const paymentResult = await supabase
-          .from("payments")
-          .select(
-            "id, membership_id, amount, currency, payment_method, transaction_reference, status, review_note, created_at"
-          )
-          .order("created_at", { ascending: false });
-
-        if (paymentResult.error) throw paymentResult.error;
-
-        setPayments((paymentResult.data ?? []) as Payment[]);
-
-        const existingMembership = memberRecords.find(
-          (membership) =>
-            membership.term_id === (selectedTermId || openTerms[0]?.id)
-        );
-
-        if (existingMembership) {
-          setSelectedMembershipId(existingMembership.id);
-        }
-      }
-    } catch (err) {
-      console.error("Payment page loading error:", err);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "We could not load your membership information."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [supabase, selectedTermId]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load / reset on term change
-    void loadData();
-  }, [loadData]);
-
-  useEffect(() => {
-    const existing = memberships.find(
-      (membership) => membership.term_id === selectedTermId
-    );
-
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load / reset on term change
-    setSelectedMembershipId(existing?.id ?? "");
-    setSelectedMethod("");
-    setTransactionReference("");
-    setProofFile(null);
-    setError("");
-    setSuccess("");
-  }, [selectedTermId, memberships]);
-
-  async function startApplication() {
-    if (!selectedTermId) return;
-
-    setStartingApplication(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      const { data, error: rpcError } = await supabase.rpc(
-        "start_membership_application",
-        { p_term_id: selectedTermId }
-      );
-
-      if (rpcError) throw rpcError;
-
-      if (!data) {
-        throw new Error("The membership application could not be created.");
-      }
-
-      setSelectedMembershipId(data as string);
-      setSuccess("Your annual membership application has been started.");
-      toast({ kind: "success", title: "Application started", description: "You can now submit your membership payment." });
-
-      await loadData();
-      setSelectedMembershipId(data as string);
-    } catch (err) {
-      console.error("Application creation error:", err);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "We could not start your membership application."
-      );
-    } finally {
-      setStartingApplication(false);
-    }
-  }
-
-  function handleFileChange(file: File | null) {
-    setError("");
-    setProofFile(null);
-
-    if (!file) return;
-
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      setError("Please upload a JPG, PNG or PDF file.");
-      return;
-    }
-
-    if (file.size > MAX_FILE_SIZE) {
-      setError("Your file must be 5 MB or smaller.");
-      return;
-    }
-
-    setProofFile(file);
-  }
-
-  async function submitPayment() {
-    if (!canSubmitPayment || !activeTerm || !proofFile || !userId) {
-      setError("Complete all payment fields before submitting.");
-      return;
-    }
-
-    setSubmitting(true);
-    setError("");
-    setSuccess("");
-
-    let uploadedPath: string | null = null;
-
-    try {
-      const extension = proofFile.name.split(".").pop()?.toLowerCase();
-
-      const safeExtension =
-        extension && /^[a-z0-9]+$/.test(extension)
-          ? extension
-          : proofFile.type === "application/pdf"
-            ? "pdf"
-            : proofFile.type === "image/png"
-              ? "png"
-              : "jpg";
-
-      const filePath =
-        `${userId}/${selectedMembershipId}/${crypto.randomUUID()}.${safeExtension}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("payment-proofs")
-        .upload(filePath, proofFile, {
-          contentType: proofFile.type,
-          upsert: false,
-        });
-
-      if (uploadError) throw uploadError;
-
-      uploadedPath = filePath;
-
-      const { error: insertError } = await supabase
-        .from("payments")
-        .insert({
-          membership_id: selectedMembershipId,
-          submitted_by: userId,
-          amount: activeTerm.membership_fee,
-          currency: "MWK",
-          payment_method: selectedMethod,
-          transaction_reference: transactionReference.trim(),
-          proof_path: filePath,
-          status: "pending",
-        });
-
-      if (insertError) throw insertError;
-
-      setSuccess(
-        "Your payment has been submitted successfully. It is now awaiting verification."
-      );
-      toast({ kind: "success", title: "Payment submitted", description: "Your payment is now awaiting verification." });
-
-      setTransactionReference("");
-      setProofFile(null);
-      setSelectedMethod("");
-
-      await loadData();
-    } catch (err) {
-      console.error("Payment submission error:", err);
-
-      if (uploadedPath) {
-        const { error: cleanupError } = await supabase.storage
-          .from("payment-proofs")
-          .remove([uploadedPath]);
-
-        if (cleanupError) {
-          console.error("Could not remove unused proof:", cleanupError);
-        }
-      }
-
-      const message = err instanceof Error
-        ? err.message
-        : "We could not submit your payment. Please try again.";
-      setError(message);
-      toast({ kind: "error", title: "Payment not submitted", description: message });
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  if (loading) {
+  if (profileError || !profile) {
     return (
-      <main className="page-loading flex min-h-[70vh] items-center justify-center bg-slate-50 px-5">
-        <Sci4OLoader label="Loading your membership payments…" />
+      <main className="dashboard-page min-h-screen bg-[#F5F7FA] text-[#17243B]">
+        <DashboardHeader />
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
+          <section className="rounded-2xl border border-[#F0D8D8] bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-1 shrink-0 text-[#D92735]" size={22} />
+              <div>
+                <h2 className="font-semibold text-[#10265C]">
+                  Your member profile is not available yet
+                </h2>
+                <p className="mt-1 text-sm leading-6 text-[#64748B]">
+                  We could not retrieve your profile information. Please sign
+                  out and sign in again. If the issue continues, contact the
+                  SCI4O administration team.
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
       </main>
     );
   }
 
+  // Retrieve the member's permanent SCI4O identity.
+  const { data: member, error: memberError } = await supabase
+    .from("members")
+    .select("id, member_number")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  let membershipStatus = "Not registered";
+  let membershipTone: Tone = "neutral";
+  let membershipDetail = "No annual membership record";
+  const memberNumber = member?.member_number || null;
+  let cardIssued = false;
+  let cardDetail = "Available after membership approval and ID photo upload";
+
+  if (memberError) {
+    console.error("Dashboard member lookup failed:", memberError);
+    membershipStatus = "Unavailable";
+    membershipTone = "warning";
+    membershipDetail = "Could not retrieve membership information";
+  }
+
+  if (member?.id) {
+    const { data: memberships, error: membershipsError } = await supabase
+      .from("memberships")
+      .select("id, status, term_id, created_at")
+      .eq("member_id", member.id)
+      .order("created_at", { ascending: false });
+
+    if (membershipsError) {
+      console.error("Dashboard membership lookup failed:", membershipsError);
+      membershipStatus = "Unavailable";
+      membershipTone = "warning";
+      membershipDetail = "Could not retrieve annual membership";
+    } else if (memberships && memberships.length > 0) {
+      const termIds = [
+        ...new Set(
+          memberships
+            .map((membership) => membership.term_id)
+            .filter((id): id is string => Boolean(id))
+        ),
+      ];
+
+      const membershipIds = memberships.map((item) => item.id);
+
+      const [
+        { data: terms, error: termsError },
+        { data: cards, error: cardsError },
+      ] = await Promise.all([
+        termIds.length
+          ? supabase
+              .from("membership_terms")
+              .select("id, name, academic_year, starts_on, ends_on")
+              .in("id", termIds)
+          : Promise.resolve({ data: [], error: null }),
+        supabase
+          .from("membership_cards")
+          .select("id, membership_id, issued_at, revoked_at, avatar_snapshot_path")
+          .in("membership_id", membershipIds),
+      ]);
+
+      if (termsError) {
+        console.error("Dashboard term lookup failed:", termsError);
+      }
+
+      if (cardsError) {
+        console.error("Dashboard card lookup failed:", cardsError);
+      }
+
+      const termById = new Map((terms || []).map((term) => [term.id, term]));
+
+      const sortedMemberships = [...memberships].sort((a, b) => {
+        const termA = termById.get(a.term_id);
+        const termB = termById.get(b.term_id);
+
+        return (
+          (termB?.starts_on || "").localeCompare(termA?.starts_on || "") ||
+          b.created_at.localeCompare(a.created_at)
+        );
+      });
+
+      const selectedMembership = sortedMemberships[0];
+      const selectedTerm = selectedMembership.term_id
+        ? termById.get(selectedMembership.term_id)
+        : null;
+
+      const selectedCard = (cards || []).find(
+        (card) =>
+          card.membership_id === selectedMembership.id &&
+          !card.revoked_at &&
+          Boolean(card.avatar_snapshot_path)
+      );
+
+      const yearLabel =
+        selectedTerm?.academic_year ||
+        selectedTerm?.name ||
+        "Annual membership";
+
+      membershipDetail = selectedTerm
+        ? `${yearLabel} · ${formatDate(selectedTerm.starts_on)} – ${formatDate(
+            selectedTerm.ends_on
+          )}`
+        : "Annual membership";
+
+      switch (selectedMembership.status) {
+        case "active":
+          membershipStatus = "Active";
+          membershipTone = "success";
+          break;
+        case "pending":
+          membershipStatus = "Pending verification";
+          membershipTone = "warning";
+          break;
+        case "expired":
+          membershipStatus = "Expired";
+          membershipTone = "danger";
+          break;
+        case "suspended":
+          membershipStatus = "Suspended";
+          membershipTone = "danger";
+          break;
+        default:
+          membershipStatus = "Not registered";
+      }
+
+      if (selectedCard) {
+        cardIssued = true;
+        cardDetail = `Issued ${new Date(
+          selectedCard.issued_at
+        ).toLocaleDateString("en-GB")}`;
+      } else if (selectedMembership.status === "active") {
+        cardDetail = "Upload your ID photo to receive your card";
+      }
+    }
+  }
+
+  const firstName = profile.full_name?.trim().split(/\s+/)[0] || "Member";
+
+  const visibleDashboardLinks = [
+    ...dashboardLinks,
+    ...(isAdmin
+      ? [
+          {
+            title: "Admin Portal",
+            description: "Manage members and SCI4O operations",
+            href: "/admin",
+            icon: ShieldCheck,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <main className="min-h-screen bg-slate-50">
-      <div className="mx-auto max-w-5xl px-5 py-9 sm:px-8 lg:py-12">
-        <BackButton fallback="/dashboard" label="Back to dashboard" className="mb-8" />
+    <main className="dashboard-page min-h-screen overflow-x-clip bg-[radial-gradient(ellipse_at_top_right,rgba(215,226,245,0.72),transparent_34%),linear-gradient(180deg,#f8faff_0%,#f1f4f9_100%)] text-[#17243B]">
+      <DashboardHeader />
 
-        <div className="mb-9">
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#1769E8]">
-            Membership services
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-[#10265C] sm:text-4xl">
-            Annual membership payment
-          </h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base">
-            Submit your annual membership payment and proof for verification
-            by the SCI4O administration.
-          </p>
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-          >
-            <XCircle className="mt-0.5 h-5 w-5 shrink-0" />
-            <p>{error}</p>
-          </div>
-        )}
-
-        {success && (
-          <div
-            role="status"
-            className="mb-6 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"
-          >
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-            <p>{success}</p>
-          </div>
-        )}
-
-        {terms.length === 0 ? (
-          <section className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
-            <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
-              <Clock3 className="h-6 w-6" />
+      <div className="mx-auto max-w-6xl px-4 pb-10 pt-5 sm:px-8 sm:pb-14 sm:pt-9">
+        {/* GREETING */}
+        <section className="relative mb-6 overflow-hidden rounded-[28px] border border-white/90 bg-white/90 p-5 shadow-[0_16px_45px_rgba(16,38,92,0.06)] backdrop-blur sm:mb-8 sm:p-8 md:flex md:items-end md:justify-between">
+          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full border-[18px] border-[#edf2fa]" />
+          <div className="pointer-events-none absolute -right-2 -top-10 h-32 w-32 rounded-full border-[10px] border-[#d92735]/10" />
+          <div>
+            <div className="relative mb-3 inline-flex items-center gap-2 rounded-full bg-[#edf5ef] px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#327a43] sm:text-[11px]">
+              <span className="h-2 w-2 rounded-full bg-[#419B54] shadow-[0_0_0_4px_rgba(65,155,84,0.12)]" />
+              Member portal
             </div>
-            <h2 className="text-xl font-semibold text-[#10265C]">
-              Registration is currently closed
-            </h2>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">
-              There is no annual membership term currently accepting
-              applications. Please check back when SCI4O opens registration.
+            <h1 className="relative text-[30px] font-extrabold tracking-[-0.045em] text-[#10265C] sm:text-4xl">
+              Welcome, {firstName}.
+            </h1>
+            <p className="relative mt-2 max-w-2xl text-sm leading-6 text-[#64748B] sm:mt-3 sm:text-base">
+              Your SCI4O membership, information and records in one place.
             </p>
-          </section>
-        ) : (
-          <div className="grid gap-7 lg:grid-cols-[1fr_340px]">
-            <div className="space-y-7">
-              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-                <div className="mb-6 flex items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-semibold text-[#10265C]">
-                      Membership term
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Select the annual term you want to join.
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                    Annual
-                  </span>
-                </div>
+          </div>
 
-                <div className="space-y-3">
-                  {terms.map((term) => (
-                    <button
-                      type="button"
-                      key={term.id}
-                      onClick={() => setSelectedTermId(term.id)}
-                      className={`w-full rounded-xl border p-4 text-left transition ${
-                        selectedTermId === term.id
-                          ? "border-[#1769E8] bg-blue-50/60 ring-1 ring-[#1769E8]"
-                          : "border-slate-200 hover:border-slate-300"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <p className="font-semibold text-[#10265C]">
-                            {term.name}
-                          </p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {term.academic_year}
-                          </p>
-                        </div>
-                        <div
-                          className={`flex h-5 w-5 items-center justify-center rounded-full border ${
-                            selectedTermId === term.id
-                              ? "border-[#1769E8] bg-[#1769E8] text-white"
-                              : "border-slate-300"
-                          }`}
-                        >
-                          {selectedTermId === term.id && (
-                            <CheckCircle2 className="h-4 w-4" />
-                          )}
-                        </div>
-                      </div>
-                      <p className="mt-3 text-xs text-slate-500">
-                        {formatDate(term.starts_on)} – {formatDate(term.ends_on)}
-                      </p>
-                    </button>
-                  ))}
-                </div>
+          <div className="relative mt-5 hidden w-fit items-center gap-2 rounded-full border border-[#dce9df] bg-[#f0f7f1] px-4 py-2.5 text-xs font-bold text-[#327a43] md:inline-flex">
+            <CheckCircle2 size={15} />
+            Profile registered
+          </div>
+        </section>
 
-                {activeTerm && (
-                  <div className="mt-6 border-t border-slate-100 pt-5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-slate-500">
-                        Annual membership fee
-                      </span>
-                      <span className="text-xl font-bold text-[#10265C]">
-                        MK {formatMoney(activeTerm.membership_fee)}
-                      </span>
-                    </div>
-                    {activeTerm.payment_instructions && (
-                      <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-500">
-                        {activeTerm.payment_instructions}
-                      </p>
-                    )}
-                  </div>
-                )}
+        {/* OVERVIEW: member ID hero + status tiles */}
+        <section
+          aria-label="Membership overview"
+          className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 lg:grid-cols-4"
+        >
+          <div className="relative col-span-2 min-h-[220px] overflow-hidden rounded-[28px] bg-[linear-gradient(125deg,#183875_0%,#10265c_58%,#0b1b43_100%)] p-5 text-white shadow-[0_22px_48px_rgba(16,38,92,0.22)] sm:min-h-[240px] sm:p-7">
+            <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full border-[18px] border-white/[0.07]" />
+            <div className="pointer-events-none absolute -right-3 -top-9 h-40 w-40 rounded-full border-[11px] border-[#d92735]/35" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-[#4b75bd]/15 blur-3xl" />
 
-                {!selectedMembershipId ? (
-                  <button
-                    type="button"
-                    onClick={startApplication}
-                    disabled={startingApplication || !selectedTermId}
-                    className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#10265C] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#183b83] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {startingApplication ? (
-                      <LoaderCircle className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <ArrowRight className="h-4 w-4" />
-                    )}
-                    Start annual membership application
-                  </button>
-                ) : (
-                  <div className="mt-6 flex items-center gap-2 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">
-                    <CheckCircle2 className="h-5 w-5 shrink-0" />
-                    Your annual membership application has been started.
-                  </div>
-                )}
-              </section>
+            <div className="relative">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium uppercase tracking-wider text-white/70">
+                  Permanent member ID
+                </span>
+                <CircleUserRound className="text-white/70" size={20} />
+              </div>
 
-              {selectedMembershipId && activeTerm && (
-                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-                  <div className="mb-6">
-                    <h2 className="text-lg font-semibold text-[#10265C]">
-                      Submit payment
-                    </h2>
-                    <p className="mt-1 text-sm leading-6 text-slate-500">
-                      Pay using one of the available SCI4O accounts, then
-                      submit your transaction reference and proof.
-                    </p>
-                  </div>
+              <p className="mt-5 break-all text-[27px] font-extrabold tracking-[-0.025em] sm:text-3xl">
+                {memberNumber || "Not yet issued"}
+              </p>
+              <p className="mt-2 text-xs font-medium text-white/70">
+                Your lifelong SCI4O identity
+              </p>
 
-                  {approvedPayment ? (
-                    <div className="rounded-xl border border-green-200 bg-green-50 p-5">
-                      <CheckCircle2 className="mb-3 h-7 w-7 text-green-600" />
-                      <h3 className="font-semibold text-green-900">
-                        Payment approved
-                      </h3>
-                      <p className="mt-1 text-sm leading-6 text-green-800">
-                        Your payment for this annual term has been approved.
-                        Your membership status will be reflected in your
-                        dashboard.
-                      </p>
-                    </div>
-                  ) : pendingPayment ? (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-5">
-                      <Clock3 className="mb-3 h-7 w-7 text-amber-600" />
-                      <h3 className="font-semibold text-amber-900">
-                        Payment under review
-                      </h3>
-                      <p className="mt-1 text-sm leading-6 text-amber-800">
-                        Your payment has been submitted. Please wait for the
-                        SCI4O administration to verify it.
-                      </p>
-                      <p className="mt-3 text-xs text-amber-800">
-                        Submitted {formatDate(pendingPayment.created_at)}
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      {methods.length === 0 ? (
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm leading-6 text-slate-600">
-                          Payment accounts have not yet been configured.
-                          Please check back later.
-                        </div>
-                      ) : (
-                        <>
-                          <div className="mb-6 space-y-3">
-                            <p className="text-sm font-semibold text-slate-700">
-                              1. Choose a payment method
-                            </p>
-
-                            {methods.map((method) => {
-                              const Icon = methodIcon(method.provider);
-
-                              return (
-                                <button
-                                  key={method.id}
-                                  type="button"
-                                  onClick={() =>
-                                    setSelectedMethod(method.provider)
-                                  }
-                                  className={`w-full rounded-xl border p-4 text-left transition ${
-                                    selectedMethod === method.provider
-                                      ? "border-[#1769E8] bg-blue-50/60 ring-1 ring-[#1769E8]"
-                                      : "border-slate-200 hover:border-slate-300"
-                                  }`}
-                                >
-                                  <div className="flex items-start gap-3">
-                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[#10265C]">
-                                      <Icon className="h-5 w-5" />
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <p className="font-semibold text-[#10265C]">
-                                          {method.provider}
-                                        </p>
-                                        <div
-                                          className={`h-4 w-4 rounded-full border ${
-                                            selectedMethod === method.provider
-                                              ? "border-[#1769E8] bg-[#1769E8] ring-2 ring-blue-100"
-                                              : "border-slate-300"
-                                          }`}
-                                        />
-                                      </div>
-                                      <p className="mt-1 text-sm text-slate-600">
-                                        {method.account_name}
-                                      </p>
-                                      <p className="mt-1 font-mono text-sm text-slate-800">
-                                        {method.account_number}
-                                      </p>
-                                      {method.instructions && (
-                                        <p className="mt-2 whitespace-pre-line text-xs leading-5 text-slate-500">
-                                          {method.instructions}
-                                        </p>
-                                      )}
-                                    </div>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          <div className="mb-6">
-                            <label
-                              htmlFor="transaction-reference"
-                              className="mb-2 block text-sm font-semibold text-slate-700"
-                            >
-                              2. Transaction reference
-                            </label>
-                            <input
-                              id="transaction-reference"
-                              value={transactionReference}
-                              onChange={(event) =>
-                                setTransactionReference(event.target.value)
-                              }
-                              placeholder="Enter your transaction ID or reference"
-                              maxLength={120}
-                              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-[#1769E8] focus:ring-2 focus:ring-blue-100"
-                            />
-                          </div>
-
-                          <div className="mb-7">
-                            <label
-                              htmlFor="payment-proof"
-                              className="mb-2 block text-sm font-semibold text-slate-700"
-                            >
-                              3. Proof of payment
-                            </label>
-                            <label
-                              htmlFor="payment-proof"
-                              className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 py-8 text-center transition hover:border-[#1769E8] hover:bg-blue-50/40"
-                            >
-                              {proofFile ? (
-                                <>
-                                  <FileCheck2 className="mb-3 h-8 w-8 text-green-600" />
-                                  <span className="max-w-full break-all text-sm font-semibold text-slate-800">
-                                    {proofFile.name}
-                                  </span>
-                                  <span className="mt-1 text-xs text-slate-500">
-                                    {(proofFile.size / 1024 / 1024).toFixed(2)}{" "}
-                                    MB
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <UploadCloud className="mb-3 h-8 w-8 text-slate-400" />
-                                  <span className="text-sm font-semibold text-slate-700">
-                                    Upload payment receipt
-                                  </span>
-                                  <span className="mt-1 text-xs text-slate-500">
-                                    JPG, PNG or PDF · Maximum 5 MB
-                                  </span>
-                                </>
-                              )}
-                            </label>
-                            <input
-                              id="payment-proof"
-                              type="file"
-                              accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-                              className="sr-only"
-                              onChange={(event) =>
-                                handleFileChange(
-                                  event.target.files?.[0] ?? null
-                                )
-                              }
-                            />
-                            {proofFile && (
-                              <button
-                                type="button"
-                                onClick={() => setProofFile(null)}
-                                className="mt-2 text-xs font-medium text-red-600 hover:text-red-700"
-                              >
-                                Remove selected file
-                              </button>
-                            )}
-                          </div>
-
-                          <div className="mb-6 flex items-center justify-between rounded-xl bg-slate-50 p-4">
-                            <span className="text-sm text-slate-600">
-                              Amount to submit
-                            </span>
-                            <span className="text-lg font-bold text-[#10265C]">
-                              MK {formatMoney(activeTerm.membership_fee)}
-                            </span>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={submitPayment}
-                            disabled={!canSubmitPayment || submitting}
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#10265C] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#183b83] disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {submitting ? (
-                              <LoaderCircle className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <ArrowRight className="h-4 w-4" />
-                            )}
-                            Submit payment for verification
-                          </button>
-                        </>
-                      )}
-                    </>
-                  )}
-                </section>
+              {(cardIssued || membershipStatus === "Active") && (
+                <Link
+                  href={cardIssued ? "/dashboard/card" : "/dashboard/id-photo"}
+                  className="mt-5 inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-white/80 bg-white px-5 text-sm font-extrabold shadow-[0_8px_24px_rgba(4,15,43,0.18)] transition hover:-translate-y-0.5 hover:bg-[#f2f6ff] active:scale-[0.98]"
+                  style={{ color: "#10265C", backgroundColor: "#FFFFFF" }}
+                >
+                  <span className="block leading-none" style={{ color: "#10265C" }}>{cardIssued ? "View membership card" : "Upload ID photo to get card"}</span> <ArrowRight size={17} color="#10265C" />
+                </Link>
               )}
             </div>
-
-            <aside className="space-y-5">
-              <section className="rounded-2xl bg-[#10265C] p-6 text-white shadow-sm">
-                <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
-                  <LockKeyhole className="h-5 w-5" />
-                </div>
-                <h2 className="text-lg font-semibold">
-                  Secure payment verification
-                </h2>
-                <p className="mt-2 text-sm leading-6 text-blue-100/80">
-                  Your payment receipt is stored privately and can only be
-                  accessed by authorised SCI4O administrators and your own
-                  account.
-                </p>
-                <div className="mt-5 border-t border-white/15 pt-4">
-                  <div className="flex items-center gap-2 text-sm text-blue-100">
-                    <FileImage className="h-4 w-4" />
-                    Private proof storage
-                  </div>
-                  <div className="mt-3 flex items-center gap-2 text-sm text-blue-100">
-                    <CheckCircle2 className="h-4 w-4" />
-                    Manual payment approval
-                  </div>
-                </div>
-              </section>
-
-              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="font-semibold text-[#10265C]">
-                    Payment history
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => void loadData()}
-                    className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-[#10265C]"
-                    aria-label="Refresh payment history"
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                  </button>
-                </div>
-
-                {payments.length === 0 ? (
-                  <div className="py-5 text-center">
-                    <Clock3 className="mx-auto mb-3 h-7 w-7 text-slate-300" />
-                    <p className="text-sm font-medium text-slate-600">
-                      No payments yet
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      Your submitted payments will appear here.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {payments.map((payment) => {
-                      const status = paymentStatus(payment.status);
-                      const StatusIcon = status.icon;
-
-                      return (
-                        <div
-                          key={payment.id}
-                          className="border-b border-slate-100 pb-4 last:border-0 last:pb-0"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="text-sm font-semibold text-[#10265C]">
-                                {payment.payment_method}
-                              </p>
-                              <p className="mt-1 text-xs text-slate-500">
-                                {formatDate(payment.created_at)}
-                              </p>
-                            </div>
-                            <span className="whitespace-nowrap text-sm font-semibold text-slate-800">
-                              MK {formatMoney(payment.amount)}
-                            </span>
-                          </div>
-
-                          <div className="mt-3 flex items-center justify-between gap-2">
-                            <span
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${status.className}`}
-                            >
-                              <StatusIcon className="h-3.5 w-3.5" />
-                              {status.label}
-                            </span>
-                            {payment.transaction_reference && (
-                              <span className="max-w-[130px] truncate font-mono text-xs text-slate-400">
-                                {payment.transaction_reference}
-                              </span>
-                            )}
-                          </div>
-
-                          {payment.review_note && (
-                            <p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs leading-5 text-slate-600">
-                              Admin note: {payment.review_note}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-
-              <p className="px-2 text-xs leading-5 text-slate-400">
-                Payment approval is handled manually. Submitting a receipt
-                does not automatically activate your membership.
-              </p>
-            </aside>
           </div>
-        )}
+
+          <StatTile
+            label="Membership"
+            value={membershipStatus}
+            detail={membershipDetail}
+            icon={CalendarDays}
+            tone={membershipTone}
+          />
+
+          <StatTile
+            label="Digital card"
+            value={cardIssued ? "Issued" : "Not issued"}
+            detail={cardDetail}
+            icon={IdCard}
+            tone={cardIssued ? "success" : "neutral"}
+            href={cardIssued ? "/dashboard/card" : membershipStatus === "Active" ? "/dashboard/id-photo" : undefined}
+          />
+        </section>
+
+        {/* QUICK ACTIONS */}
+        <section className="mb-6 sm:mb-8">
+          <div className="mb-3 sm:mb-4">
+            <h2 className="text-base font-bold text-[#10265C] sm:text-lg">
+              Your account
+            </h2>
+            <p className="mt-0.5 text-xs text-[#8491A5] sm:text-sm">
+              Access your membership tools and records.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {visibleDashboardLinks.map((item) => {
+              const Icon = item.icon;
+              const isAdminTile = item.href === "/admin";
+
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`group flex min-h-[132px] flex-col rounded-2xl border p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] sm:p-5 ${
+                    isAdminTile
+                      ? "border-[#D7E1F1] bg-[#F0F4FA] hover:border-[#9DB5D8]"
+                      : "border-[#E5EAF0] bg-white hover:border-[#B8C9E3]"
+                  }`}
+                >
+                  <div className="mb-4 flex items-start justify-between">
+                    <div
+                      className={`flex h-10 w-10 items-center justify-center rounded-xl transition sm:h-11 sm:w-11 ${
+                        isAdminTile
+                          ? "bg-[#10265C] text-white"
+                          : "bg-[#EDF2FA] text-[#10265C] group-hover:bg-[#10265C] group-hover:text-white"
+                      }`}
+                    >
+                      <Icon size={21} strokeWidth={1.8} />
+                    </div>
+                    <ArrowRight
+                      size={17}
+                      className="text-[#A0ACBD] transition group-hover:translate-x-1 group-hover:text-[#10265C]"
+                    />
+                  </div>
+
+                  <h3 className="mt-auto text-sm font-semibold text-[#10265C] sm:text-base">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1 text-xs leading-5 text-[#718096]">
+                    {item.description}
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* PROFILE + ABOUT */}
+        <div className="grid gap-4 lg:grid-cols-3">
+          <section className="rounded-2xl border border-[#E5EAF0] bg-white p-5 shadow-sm lg:col-span-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#EDF2FA] text-[#10265C]">
+                  <UserRound size={23} />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-[#10265C]">
+                    {profile.full_name}
+                  </p>
+                  <p className="text-xs text-[#8491A5]">KUHeS SCI4O member</p>
+                </div>
+              </div>
+
+              <Link
+                href="/dashboard/profile"
+                className="inline-flex min-h-[40px] shrink-0 items-center rounded-lg px-3 text-xs font-semibold text-[#2458A6] transition hover:bg-[#EDF2FA]"
+              >
+                Edit
+              </Link>
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-[#EEF1F5] pt-5 lg:grid-cols-4">
+              <ProfileField label="Programme" value={profile.programme} />
+              <ProfileField
+                label="Academic year"
+                value={profile.academic_year}
+              />
+              <ProfileField label="Phone number" value={profile.phone} />
+              <ProfileField
+                label="Student number"
+                value={profile.student_number}
+              />
+            </div>
+          </section>
+
+          <aside className="rounded-2xl bg-[#10265C] p-5 text-white">
+            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-white/10">
+              <BookOpen size={20} />
+            </div>
+            <h3 className="font-semibold">KUHeS Science for All</h3>
+            <p className="mt-2 text-sm leading-6 text-white/70">
+              Connecting students through science, innovation, collaboration
+              and shared opportunities.
+            </p>
+            <Link
+              href="/"
+              className="mt-4 inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-white transition hover:text-white/75"
+            >
+              About SCI4O <ArrowRight size={15} />
+            </Link>
+          </aside>
+        </div>
+
+        <footer className="mt-10 border-t border-[#E5EAF0] pt-6 sm:mt-12">
+          <div className="flex flex-col justify-between gap-2 text-xs text-[#8491A5] sm:flex-row">
+            <p>© SCI4O · KUHeS Science for All</p>
+            <p>SCI4O Connect · Member Portal</p>
+          </div>
+        </footer>
       </div>
     </main>
+  );
+}
+
+function DashboardHeader() {
+  return (
+    <header className="sticky top-0 z-40 border-b border-white/80 bg-white/90 pt-[env(safe-area-inset-top)] shadow-[0_8px_30px_rgba(16,38,92,0.055)] backdrop-blur-xl">
+      <div className="mx-auto flex h-[64px] max-w-6xl items-center justify-between gap-2 px-3 min-[400px]:px-4 sm:h-[82px] sm:gap-4 sm:px-8">
+        <Link href="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+          <Image
+            src="/sci4o-logo.png"
+            alt="SCI4O logo"
+            width={42}
+            height={42}
+            priority
+            className="h-10 w-10 shrink-0 rounded-xl border border-[#e7edf6] bg-white p-1 object-contain shadow-[0_4px_14px_rgba(16,38,92,0.08)] sm:h-12 sm:w-12 sm:rounded-2xl sm:p-1.5"
+          />
+          <div className="min-w-0 leading-tight">
+            <p className="truncate whitespace-nowrap text-[14px] font-bold tracking-tight text-[#10265C] sm:text-[15px]">
+              SCI4O <span className="font-normal text-[#64748B]">Connect</span>
+            </p>
+            <p className="truncate whitespace-nowrap text-[9px] font-medium uppercase tracking-[0.14em] text-[#8491A5] sm:text-[10px] sm:tracking-[0.16em]">
+              Member Portal
+            </p>
+          </div>
+        </Link>
+
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+          <Link
+            href="/dashboard/profile"
+            aria-label="My Profile"
+            className="inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-lg px-2.5 text-sm font-medium text-[#526176] transition hover:bg-[#F5F7FA] hover:text-[#10265C] active:scale-95"
+          >
+            <UserRound size={18} />
+            <span className="hidden whitespace-nowrap sm:inline">My Profile</span>
+          </Link>
+          <div className="h-6 w-px bg-[#E6EAF0]" />
+          <SignOutButton />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function DashboardLoading() {
+  return (
+    <main className="page-loading" aria-label="Loading member dashboard">
+      <Sci4OLoader label="Loading your member workspace…" />
+    </main>
+  );
+}
+
+function StatTile({
+  label,
+  value,
+  detail,
+  icon: Icon,
+  tone,
+  href,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  icon: typeof CircleUserRound;
+  tone: Tone;
+  href?: string;
+}) {
+  const body = (
+    <>
+      <div className="mb-5 flex items-center justify-between">
+        <span className="text-xs font-medium text-[#64748B] sm:text-sm">
+          {label}
+        </span>
+        <Icon className="shrink-0 text-[#5273A5]" size={19} />
+      </div>
+
+      <span
+        className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-xs font-bold ${toneStyles[tone]}`}
+      >
+        {value}
+      </span>
+
+      <p className="mt-2 break-words text-[11px] leading-4 text-[#8491A5] sm:text-xs sm:leading-5">
+        {detail}
+      </p>
+
+      {href && (
+        <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2458A6]">
+          View card <ArrowRight size={14} />
+        </span>
+      )}
+    </>
+  );
+
+  const className =
+    "flex min-h-[172px] flex-col rounded-[22px] border border-white bg-white/95 p-4 shadow-[0_12px_30px_rgba(16,38,92,0.055)] transition sm:min-h-[184px] sm:p-5";
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        className={`${className} transition hover:border-[#B8C9E3] hover:shadow-md active:scale-[0.98]`}
+      >
+        {body}
+      </Link>
+    );
+  }
+
+  return <div className={className}>{body}</div>;
+}
+
+function ProfileField({
+  label,
+  value,
+}: {
+  label: string;
+  value: string | null;
+}) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[11px] font-medium uppercase tracking-wider text-[#8491A5]">
+        {label}
+      </p>
+      <p className="mt-1 break-words text-sm font-medium text-[#34445C]">
+        {value || "Not provided"}
+      </p>
+    </div>
   );
 }
