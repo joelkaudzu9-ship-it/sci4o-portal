@@ -39,3 +39,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Supabase local temporary files
+supabase/.temp/
+
+# TypeScript build cache
+*.tsbuildinfo
