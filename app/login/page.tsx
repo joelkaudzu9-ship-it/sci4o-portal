@@ -135,6 +135,10 @@ export default function LoginPage() {
               </div>
             </div>
 
+            <div className="login-forgot-row">
+              <Link href="/forgot-password">Forgot password?</Link>
+            </div>
+
             {error && (
               <div className="login-error" role="alert">
                 <span>{error}</span>
