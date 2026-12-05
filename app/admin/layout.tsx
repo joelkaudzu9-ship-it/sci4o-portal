@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
-import { LayoutDashboard, CreditCard, Users, ShieldCheck, CalendarDays, ArrowUpRight, Settings2 } from "lucide-react";
+import { LayoutDashboard, CreditCard, Users, ShieldCheck, CalendarDays, Settings2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import Sci4OLoader from "@/components/sci4o-loader";
 import AdminNavLink from "./admin-nav-link";
@@ -20,7 +20,8 @@ async function AdminWorkspace({ children }: { children: ReactNode }) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) redirect("/login");
   const { data: adminRole, error: roleError } = await supabase.from("admin_roles").select("role").eq("user_id", user.id).maybeSingle();
-  if (roleError || !adminRole) redirect("/dashboard");
+  if (roleError) redirect("/login?error=access_check_failed");
+  if (!adminRole || !["admin", "super_admin"].includes(adminRole.role)) redirect("/dashboard");
 
   return (
     <div className="admin-workspace min-h-screen lg:flex">
@@ -42,14 +43,13 @@ async function AdminWorkspace({ children }: { children: ReactNode }) {
         </div>
         <div className="admin-sidebar-foot mt-auto border-t border-slate-100 p-4">
           <div className="admin-role-card rounded-lg bg-slate-50 p-3"><p className="text-xs font-bold text-slate-700">Administrator access</p><p className="mt-1 text-xs capitalize text-slate-500">{String(adminRole.role).replaceAll("_", " ")}</p><p className="mt-2 text-[10px] text-slate-400">Secure SCI4O workspace</p></div>
-          <Link href="/dashboard" className="mt-3 flex items-center justify-between rounded-xl border border-slate-200 px-3 py-3 text-xs font-bold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#10265C]">Member portal <ArrowUpRight size={15}/></Link>
         </div>
       </aside>
 
       <div className="admin-content-area min-w-0 flex-1 lg:ml-[268px]">
         <header className="admin-topbar">
           <div className="min-w-0"><div className="admin-topbar-kicker"><Image src="/sci4o-logo.png" alt="" width={34} height={34}/><span>SCI4O Connect</span><span className="hidden text-slate-300 sm:inline">/</span><span className="admin-topbar-title hidden sm:inline">Administration</span></div><p className="mt-1 pl-[43px] text-[10px] font-medium text-slate-400">Membership operations · KUHeS Science for All</p></div>
-          <div className="flex shrink-0 items-center gap-2"><span className="hidden rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-emerald-700 sm:inline-flex">Secure workspace</span><Link href="/dashboard" className="admin-topbar-link">Member portal <ArrowUpRight size={14}/></Link></div>
+          <div className="flex shrink-0 items-center gap-2"><span className="hidden rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-emerald-700 sm:inline-flex">Secure workspace</span></div>
         </header>
         <AdminToastBridge />
         <div className="admin-page-shell">{children}</div>

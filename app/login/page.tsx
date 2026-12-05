@@ -32,19 +32,33 @@ export default function LoginPage() {
 
     try {
       const supabase = createClient();
-      const { error: loginError } = await supabase.auth.signInWithPassword({
+      const { data, error: loginError } = await supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
       });
 
       if (loginError) throw loginError;
 
+      const { data: roleRecord, error: roleError } = await supabase
+        .from("admin_roles")
+        .select("role")
+        .eq("user_id", data.user.id)
+        .maybeSingle();
+
+      if (roleError) {
+        throw new Error("We could not verify your account access. Please try again.");
+      }
+
+      const destination = roleRecord && ["admin", "super_admin"].includes(roleRecord.role)
+        ? "/admin"
+        : "/dashboard";
+
       toast({
         kind: "success",
         title: "Welcome back",
         description: "You are signed in successfully.",
       });
-      router.replace("/dashboard");
+      router.replace(destination);
       router.refresh();
     } catch (err) {
       const message = err instanceof Error
@@ -75,10 +89,10 @@ export default function LoginPage() {
             <LockKeyhole size={21} strokeWidth={1.9} />
           </div>
 
-          <p className="login-eyebrow">MEMBER ACCESS</p>
+          <p className="login-eyebrow">SECURE ACCOUNT ACCESS</p>
           <h1>Welcome back.</h1>
           <p className="login-intro">
-            Sign in to access your SCI4O membership and continue where you left off.
+            Sign in to access your SCI4O Connect workspace.
           </p>
 
           <form onSubmit={handleSubmit} className="login-form">
@@ -119,10 +133,6 @@ export default function LoginPage() {
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-            </div>
-
-            <div className="login-forgot-row">
-              <Link href="/forgot-password">Forgot password?</Link>
             </div>
 
             {error && (
