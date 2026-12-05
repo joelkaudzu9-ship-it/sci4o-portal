@@ -150,15 +150,36 @@ export default function RegisterPage() {
         description: "Check your email to verify your account.",
       });
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Registration failed. Please try again.";
+      const authError = err as { message?: string; code?: string; status?: number };
+      const rawMessage = typeof authError?.message === "string" ? authError.message : "";
+      const normalizedMessage = rawMessage.toLowerCase();
+      const isDuplicateStudentNumber =
+        authError?.code === "23505" ||
+        normalizedMessage.includes("profiles_student_number_key") ||
+        normalizedMessage.includes("student_number") ||
+        normalizedMessage.includes("duplicate key");
+      const isGenericDatabaseSignupError =
+        normalizedMessage.includes("database error saving new user");
+
+      let message: string;
+      if (isDuplicateStudentNumber) {
+        message =
+          "This student number is already associated with an SCI4O account. Please sign in to your existing account. If you believe this is a mistake, contact the SCI4O team for help.";
+      } else if (isGenericDatabaseSignupError) {
+        message =
+          "We couldn't complete your registration. An account may already be registered with these details. Please try signing in first. If this is your first registration, contact the SCI4O team so we can help.";
+      } else if (normalizedMessage.includes("already registered") || normalizedMessage.includes("already been registered") || normalizedMessage.includes("user already registered")) {
+        message =
+          "An account with this email address already exists. Please sign in instead, or contact the SCI4O team if you need help accessing it.";
+      } else {
+        message =
+          "We couldn't complete your registration right now. Please check your details and try again. If the problem continues, contact the SCI4O team for assistance.";
+      }
 
       setError(message);
       toast({
         kind: "error",
-        title: "Registration failed",
+        title: "Registration needs attention",
         description: message,
       });
     } finally {
@@ -337,7 +358,7 @@ export default function RegisterPage() {
             </div>
 
             {error && (
-              <p className="border border-red-200 bg-red-50 text-red-700 text-sm p-3">
+              <p role="alert" className="border border-red-200 bg-red-50 text-red-700 text-sm leading-6 p-3">
                 {error}
               </p>
             )}
