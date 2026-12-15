@@ -116,15 +116,15 @@
 }
 .login-intro {
   margin: 11px 0 30px;
-  color: #7b879a;
-  font-size: 13px;
-  line-height: 1.75;
+  color: #5f6c80;
+  font-size: 14px;
+  line-height: 1.7;
 }
 .login-form { display: grid; gap: 21px; }
 .login-field { display: grid; gap: 8px; }
 .login-field > label {
-  color: #42516b;
-  font-size: 11px;
+  color: #36445c;
+  font-size: 12px;
   font-weight: 750;
   letter-spacing: .015em;
 }
@@ -136,7 +136,7 @@
   border-radius: 10px;
   background: linear-gradient(180deg, #fff, #fbfcfe);
   color: #172b50;
-  font-size: 13px;
+  font-size: 16px;
   box-shadow: inset 0 1px 2px rgba(16,38,92,.025);
   transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
 }
@@ -148,35 +148,50 @@
   box-shadow: 0 0 0 4px rgba(50,91,153,.1), 0 5px 16px rgba(16,38,92,.045);
   outline: none;
 }
-.login-password-wrap { position: relative; }
-.login-password-wrap input { padding-right: 50px; }
-.login-password-toggle {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  display: grid;
-  width: 36px;
-  height: 36px;
-  transform: translateY(-50%);
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #8290a5;
-  cursor: pointer;
-  transition: color .18s ease, background .18s ease;
-}
-.login-password-toggle:hover { background: #f0f4fa; color: #10265c; }
-.login-password-toggle:focus-visible { outline: 3px solid rgba(50,91,153,.2); outline-offset: 1px; }
 .login-error {
   padding: 12px 14px;
   border: 1px solid #f2caca;
   border-radius: 9px;
   background: #fff5f5;
-  color: #b42332;
-  font-size: 12px;
+  color: #a51f2d;
+  font-size: 13px;
   line-height: 1.55;
 }
+.login-success {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 4px;
+  padding: 14px 16px;
+  border: 1px solid #cce8dc;
+  border-radius: 10px;
+  background: #f1fbf6;
+  color: #135a3f;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.login-success strong { color: #0f4a34; font-size: 14px; }
+.login-submit:focus-visible,
+.login-link-button:focus-visible { outline: 3px solid rgba(50,91,153,.35); outline-offset: 2px; }
+a.login-submit { text-decoration: none; }
+.login-link-button {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #274f8c;
+  font-size: 13px;
+  font-weight: 750;
+  text-decoration: none;
+  cursor: pointer;
+}
+.login-link-button:hover:not(:disabled) { background: #f0f4fa; color: #10265c; }
+.login-link-button:disabled { color: #7b879a; cursor: not-allowed; }
 .login-submit {
   display: flex;
   min-height: 54px;
@@ -209,8 +224,8 @@
   justify-content: center;
   gap: 5px 7px;
   margin-top: 27px;
-  color: #7b879a;
-  font-size: 12px;
+  color: #5f6c80;
+  font-size: 13px;
 }
 .login-register-prompt a {
   display: inline-flex;
@@ -229,14 +244,14 @@
   margin-top: 23px;
   padding-top: 18px;
   border-top: 1px solid #edf0f5;
-  color: #94a0b1;
-  font-size: 10px;
+  color: #6b7a90;
+  font-size: 11px;
 }
 .login-security-note svg { color: #269b75; }
 .login-footer {
   margin: 21px 0 0;
-  color: #8996aa;
-  font-size: 10px;
+  color: #6b7a90;
+  font-size: 11px;
   letter-spacing: .015em;
   text-align: center;
 }
@@ -264,27 +279,12 @@ main.auth-login-page {
 }
 @media (prefers-reduced-motion: reduce) {
   .login-shell { animation: none !important; }
-  .login-field input, .login-submit, .login-password-toggle { transition: none !important; }
+  .login-field input, .login-submit, .pw-toggle { transition: none !important; }
 }
 
 
 
 /* Password recovery styles — append to the existing login-premium.css. */
-.login-forgot-row{display:flex;justify-content:flex-end;margin-top:-12px}
-.login-forgot-row a{color:#315b98;font-size:12px;font-weight:750;text-decoration:none}
+.login-forgot-row{display:flex;justify-content:flex-end;margin-top:-10px}
+.login-forgot-row a{display:inline-flex;min-height:36px;align-items:center;color:#274f8c;font-size:13px;font-weight:750;text-decoration:none}
 .login-forgot-row a:hover{color:#d92735;text-decoration:underline}
-.auth-recovery-page{display:flex;min-height:100svh;align-items:center;justify-content:center;padding:40px 16px;background:#f4f7fb}
-.auth-recovery-card{width:min(100%,470px);padding:clamp(25px,5vw,44px);border:1px solid #d2dceb;border-radius:22px;background:#fff;box-shadow:0 26px 75px rgba(16,38,92,.10)}
-.auth-recovery-card h1{margin:17px 0 0;color:#10265c;font-size:clamp(30px,5vw,38px);font-weight:850;line-height:1.1}
-.auth-recovery-intro{margin:12px 0 28px;color:#7b879a;font-size:13px;line-height:1.75}
-.auth-recovery-form{display:grid;gap:18px}
-.auth-recovery-field{display:grid;gap:8px}
-.auth-recovery-field label{color:#42516b;font-size:11px;font-weight:750}
-.auth-recovery-field input{width:100%;min-height:52px;padding:0 15px;border:1px solid #dce3ed;border-radius:10px;background:#fff;color:#172b50;font-size:13px}
-.auth-recovery-field input:focus{border-color:#6f89b7;outline:3px solid rgba(50,91,153,.1)}
-.auth-recovery-message,.auth-recovery-error{padding:12px 14px;border-radius:9px;font-size:12px;line-height:1.6}
-.auth-recovery-message{border:1px solid #cce8dc;background:#f1fbf6;color:#176b4b}
-.auth-recovery-error{border:1px solid #f2caca;background:#fff5f5;color:#b42332}
-.auth-recovery-submit{display:flex;min-height:54px;align-items:center;justify-content:center;gap:10px;border:1px solid #193b78;border-radius:10px;background:linear-gradient(135deg,#10265c,#1b3c78);color:#fff;font-size:13px;font-weight:800;cursor:pointer}
-.auth-recovery-submit:disabled{opacity:.65;cursor:wait}
-.auth-recovery-back{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:24px;color:#315b98;font-size:12px;font-weight:750;text-decoration:none}
