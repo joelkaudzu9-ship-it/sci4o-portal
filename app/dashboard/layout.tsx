@@ -1,6 +1,11 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 /** Keep the member workspace exclusive to non-admin member accounts. */
 export default async function MemberDashboardLayout({ children }: { children: ReactNode }) {

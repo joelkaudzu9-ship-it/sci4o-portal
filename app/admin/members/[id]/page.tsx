@@ -7,7 +7,6 @@ import {
   CalendarDays,
   CreditCard,
   GraduationCap,
-  Mail,
   Phone,
   ShieldCheck,
   UserRound,
@@ -19,7 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 import MemberQrCode from "./member-qr-code";
 
 export const metadata = {
-  title: "Member Record | SCI4O Connect",
+  title: "Member record",
 };
 
 type MembershipCardRecord = {

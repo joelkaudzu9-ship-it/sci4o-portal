@@ -92,7 +92,7 @@ export default function EventScanner({ eventId }: Props) {
         busyRef.current = false;
       }
     },
-    [eventId, stopCamera]
+    [eventId, stopCamera, toast]
   );
 
   const startCamera = useCallback(async () => {

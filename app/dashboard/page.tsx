@@ -22,7 +22,7 @@ import SignOutButton from "./sign-out-button";
 import Sci4OLoader from "@/components/sci4o-loader";
 
 export const metadata = {
-  title: "Member Dashboard | SCI4O Connect",
+  title: "Member dashboard",
   description: "Manage your KUHeS SCI4O membership.",
 };
 

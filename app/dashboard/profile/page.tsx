@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -80,6 +81,7 @@ function Field({
 }
 
 export default function ProfilePage() {
+  const router = useRouter();
   const { toast } = useToast();
   const [profile, setProfile] = useState<Profile | null>(null);
 
@@ -116,7 +118,7 @@ export default function ProfilePage() {
       } = await supabase.auth.getUser();
 
       if (authError || !user) {
-        window.location.href = "/login";
+        router.replace("/login");
         return;
       }
 
@@ -153,7 +155,7 @@ export default function ProfilePage() {
     return () => {
       active = false;
     };
-  }, [supabase]);
+  }, [supabase, router]);
 
   useEffect(() => {
     const userId = profile?.id;

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { toJpeg, toPng } from "html-to-image";
 import { jsPDF } from "jspdf";
@@ -133,6 +134,7 @@ function ScaledCard({ children }: { children: ReactNode }) {
 }
 
 export default function MembershipCardPage() {
+  const router = useRouter();
   const [card, setCard] = useState<CardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -161,7 +163,7 @@ export default function MembershipCardPage() {
         } = await supabase.auth.getUser();
 
         if (authError || !user) {
-          window.location.href = "/login";
+          router.replace("/login");
           return;
         }
 
@@ -297,7 +299,7 @@ export default function MembershipCardPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [router]);
 
   const verificationUrl =
     card && origin ? `${origin}/verify/${card.qrToken}` : "";
