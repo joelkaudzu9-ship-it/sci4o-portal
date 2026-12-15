@@ -1,14 +1,16 @@
 
 "use client";
 
-import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, ChevronDown, LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, LoaderCircle, MailCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/toast-provider";
 import IdentityLockNotice from "@/components/identity-lock-notice";
+import AuthShell from "@/components/auth-shell";
+import PasswordField from "@/components/password-field";
 import "./register-premium.css";
 
 const programmes = [
@@ -65,6 +67,8 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const errorRef = useRef<HTMLParagraphElement>(null);
 
   const [form, setForm] = useState({
     fullName: "",
@@ -80,6 +84,41 @@ export default function RegisterPage() {
   const academicYears = sixYearProgrammes.includes(form.programme)
     ? extendedAcademicYears
     : standardAcademicYears;
+
+  // Bring validation and server errors into view; on a long mobile form the
+  // banner sits below the fold otherwise.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [error]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
+  async function resendVerification() {
+    if (cooldown > 0) return;
+    setCooldown(60);
+    const { error: resendError } = await createClient().auth.resend({
+      type: "signup",
+      email: form.email.trim().toLowerCase(),
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard` },
+    });
+    if (resendError) {
+      toast({
+        kind: "error",
+        title: "Could not resend the email",
+        description: "Please wait a moment and try again.",
+      });
+    } else {
+      toast({
+        kind: "success",
+        title: "Verification email sent",
+        description: "Check your inbox and spam folder.",
+      });
+    }
+  }
 
   function updateField(field: keyof typeof form, value: string) {
     setForm((current) => ({
@@ -189,52 +228,34 @@ export default function RegisterPage() {
 
   if (success) {
     return (
-      <main className="auth-page">
-        <div className="auth-shell">
-          <Link href="/" className="auth-brand">
-            <Image
-              src="/sci4o-logo.png"
-              alt="SCI4O logo"
-              width={44}
-              height={44}
-              priority
-            />
-            <span>
-              <strong>
-                SCI4O <em>Connect</em>
-              </strong>
-              <small>KUHeS Science for All</small>
-            </span>
-          </Link>
-
-          <section className="auth-card auth-success-card">
-            <div className="w-12 h-12 bg-green-50 text-green-700 flex items-center justify-center mb-6">
-              <ShieldCheck size={25} />
-            </div>
-
-            <p className="text-xs font-bold tracking-[0.18em] text-green-700">
-              REGISTRATION SUBMITTED
-            </p>
-
-            <h1 className="text-2xl font-bold text-[#10265c] mt-3">
-              Check your email.
-            </h1>
-
-            <p className="text-sm leading-7 text-slate-600 mt-3">
-              We&apos;ve created your account request. Follow the verification
-              link sent to <strong>{form.email}</strong> to activate your
-              sign-in session.
-            </p>
-
-            <Link
-              href="/login"
-              className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-[#10265c]"
-            >
-              Go to sign in <ArrowRight size={16} />
-            </Link>
-          </section>
+      <AuthShell
+        icon={MailCheck}
+        eyebrow="REGISTRATION SUBMITTED"
+        title="Check your email."
+        intro={
+          <>
+            We&apos;ve created your account request. Follow the verification link
+            sent to <strong>{form.email.trim().toLowerCase()}</strong> to activate
+            your sign-in session.
+          </>
+        }
+      >
+        <div className="login-success" role="status">
+          <strong>Can&apos;t find it?</strong>
+          <span>Check your spam or promotions folder. The link can take a minute to arrive.</span>
         </div>
-      </main>
+        <button
+          type="button"
+          className="login-link-button"
+          onClick={resendVerification}
+          disabled={cooldown > 0}
+        >
+          {cooldown > 0 ? `Resend email in ${cooldown}s` : "Resend verification email"}
+        </button>
+        <Link href="/login" className="login-submit" style={{ marginTop: 10 }}>
+          Go to sign in <ArrowRight size={17} />
+        </Link>
+      </AuthShell>
     );
   }
 
@@ -284,6 +305,7 @@ export default function RegisterPage() {
                   value={form.fullName}
                   onChange={(v) => updateField("fullName", v)}
                   placeholder="Your full name"
+                  autoComplete="name"
                   required
                 />
 
@@ -292,6 +314,7 @@ export default function RegisterPage() {
                   value={form.studentNumber}
                   onChange={(v) => updateField("studentNumber", v)}
                   placeholder="Your registration number"
+                  autoComplete="off"
                   required
                 />
 
@@ -318,6 +341,8 @@ export default function RegisterPage() {
                   onChange={(v) => updateField("phone", v)}
                   placeholder="e.g. 099..."
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                 />
 
                 <Field
@@ -326,6 +351,8 @@ export default function RegisterPage() {
                   onChange={(v) => updateField("email", v)}
                   placeholder="you@example.com"
                   type="email"
+                  inputMode="email"
+                  autoComplete="email"
                   required
                 />
               </div>
@@ -337,28 +364,46 @@ export default function RegisterPage() {
               </h2>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                <Field
+                <PasswordField
+                  className="register-field"
+                  labelClassName="register-field-label"
                   label="Password"
                   value={form.password}
                   onChange={(v) => updateField("password", v)}
-                  type="password"
+                  autoComplete="new-password"
                   placeholder="At least 8 characters"
+                  minLength={8}
                   required
+                  hint="Use at least 8 characters."
                 />
 
-                <Field
+                <PasswordField
+                  className="register-field"
+                  labelClassName="register-field-label"
                   label="Confirm password"
                   value={form.confirmPassword}
                   onChange={(v) => updateField("confirmPassword", v)}
-                  type="password"
+                  autoComplete="new-password"
                   placeholder="Repeat your password"
+                  minLength={8}
                   required
+                  status={
+                    form.confirmPassword.length === 0
+                      ? null
+                      : form.password === form.confirmPassword
+                        ? { tone: "ok", text: "Passwords match." }
+                        : { tone: "warn", text: "Passwords don’t match yet." }
+                  }
                 />
               </div>
             </div>
 
             {error && (
-              <p role="alert" className="border border-red-200 bg-red-50 text-red-700 text-sm leading-6 p-3">
+              <p
+                ref={errorRef}
+                role="alert"
+                className="rounded-[10px] border border-red-200 bg-red-50 p-3.5 text-sm leading-6 text-red-800"
+              >
                 {error}
               </p>
             )}
@@ -366,7 +411,7 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-12 bg-[#10265c] text-white flex items-center justify-center gap-2 text-sm font-bold hover:bg-[#193b7b] disabled:opacity-60 transition-colors"
+              className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[10px] bg-[#10265c] text-sm font-bold text-white transition-colors hover:bg-[#193b7b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1769E8] disabled:cursor-wait disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -404,6 +449,8 @@ function Field({
   placeholder,
   type = "text",
   required = false,
+  autoComplete,
+  inputMode,
 }: {
   label: string;
   value: string;
@@ -411,16 +458,25 @@ function Field({
   placeholder?: string;
   type?: string;
   required?: boolean;
+  autoComplete?: string;
+  inputMode?: "text" | "tel" | "email";
 }) {
+  const id = useId();
+
   return (
     <div className="register-field">
-      <label className="register-field-label">
+      <label htmlFor={id} className="register-field-label">
         {label}
       </label>
 
       <input
+        id={id}
         type={type}
         required={required}
+        autoComplete={autoComplete}
+        inputMode={inputMode}
+        autoCapitalize={type === "email" ? "none" : undefined}
+        spellCheck={type === "email" ? false : undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}

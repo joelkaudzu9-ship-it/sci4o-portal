@@ -1,4 +1,5 @@
 
+import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import {
@@ -25,6 +26,11 @@ type VerificationRecord = {
   is_confirmed: boolean;
   is_current: boolean;
   is_upcoming: boolean;
+};
+
+export const metadata = {
+  title: "Verify membership",
+  robots: { index: false, follow: false },
 };
 
 type PageProps = {
@@ -147,9 +153,11 @@ async function VerificationContent({ token }: { token: string }) {
       <div className="overflow-hidden rounded-2xl border border-[#E5EAF0] bg-white shadow-sm">
         <div className="bg-[#10265C] px-6 py-7 text-white sm:px-9">
           <div className="flex items-center gap-4">
-            <img
+            <Image
               src="/sci4o-logo.png"
               alt="KUHeS Science for All"
+              width={56}
+              height={56}
               className="h-14 w-14 rounded-lg object-contain"
             />
             <div>

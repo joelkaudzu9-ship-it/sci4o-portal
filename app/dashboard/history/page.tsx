@@ -5,7 +5,7 @@ import { CalendarDays, Clock3, CreditCard, History, ShieldCheck } from "lucide-r
 import { createClient } from "@/lib/supabase/server";
 import BackButton from "@/components/back-button";
 
-export const metadata = { title: "Membership history | SCI4O Connect" };
+export const metadata = { title: "Membership history" };
 
 function dateLabel(value: string | null | undefined) {
   if (!value) return "Not set";

@@ -43,7 +43,7 @@ type PaymentRow = {
 };
 
 export const metadata = {
-  title: "Members | SCI4O Connect",
+  title: "Members",
 };
 
 export default async function AdminMembersPage() {

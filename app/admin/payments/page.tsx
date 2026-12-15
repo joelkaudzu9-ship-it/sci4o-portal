@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-dialog";
 import Sci4OLoader from "@/components/sci4o-loader";
 import { reviewPaymentWithSnapshot } from "./actions";
 
@@ -99,6 +100,7 @@ const statusStyles: Record<PaymentStatus, string> = {
 
 export default function AdminPaymentsPage() {
   const { toast } = useToast();
+  const { confirm, dialog } = useConfirm();
   const supabase = useMemo(() => createClient(), []);
 
   const [items, setItems] = useState<ReviewItem[]>([]);
@@ -241,7 +243,7 @@ export default function AdminPaymentsPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [supabase]);
+  }, [supabase, toast]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
@@ -320,12 +322,17 @@ export default function AdminPaymentsPage() {
       return;
     }
 
-    const confirmation =
-      decision === "approved"
-        ? "Approve this payment and activate the member's annual membership?"
-        : "Reject this payment submission?";
+    const approved = decision === "approved";
+    const confirmed = await confirm({
+      title: approved ? "Approve this payment?" : "Reject this payment?",
+      description: approved
+        ? "This activates the member's annual membership."
+        : "The member will see your reason and can submit new proof.",
+      confirmLabel: approved ? "Approve payment" : "Reject payment",
+      tone: approved ? "default" : "danger",
+    });
 
-    if (!window.confirm(confirmation)) return;
+    if (!confirmed) return;
 
     setBusyId(payment.id);
     setError("");
@@ -388,6 +395,7 @@ export default function AdminPaymentsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-7 sm:px-6 lg:px-8">
+      {dialog}
       <div className="mx-auto max-w-7xl">
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>

@@ -12,9 +12,12 @@ export async function proxy(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
   if (!supabaseUrl || !supabasePublishableKey) {
-    throw new Error(
-      "Missing Supabase environment variables."
+    // Don't take the whole site down (including public pages) over a missing
+    // variable. Pages that need Supabase fail on their own with a clear error.
+    console.error(
+      "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; skipping session refresh."
     );
+    return supabaseResponse;
   }
 
   const supabase = createServerClient(

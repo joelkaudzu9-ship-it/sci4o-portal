@@ -29,7 +29,6 @@ export default function IdPhotoPage() {
   const [loading, setLoading] = useState(true);
   const [membership, setMembership] = useState<ActiveMembership | null>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -98,15 +97,16 @@ export default function IdPhotoPage() {
     return () => { active = false; };
   }, [router, supabase]);
 
+  // Derive the preview URL from the selected file and release it when it changes.
+  const previewUrl = useMemo(
+    () => (file ? URL.createObjectURL(file) : null),
+    [file],
+  );
   useEffect(() => {
-    if (!file) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   function chooseFile(next: File | undefined) {
     setError("");

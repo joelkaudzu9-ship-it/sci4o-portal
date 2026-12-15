@@ -377,3 +377,31 @@ main.auth-page.auth-register-page {
   perspective: none !important;
   will-change: auto !important;
 }
+
+
+/* Readability and touch ergonomics.
+   Inputs at 16px stop iOS Safari from zooming the page on focus, and every
+   control (text inputs, custom selects) shares one height so rows line up. */
+.auth-register-page .register-field input,
+.auth-register-page .register-select-trigger {
+  min-height: 52px;
+  font-size: 16px;
+}
+.auth-register-page .register-select-trigger { font-weight: 500; }
+.auth-register-page .register-field-label {
+  color: #36445c;
+  font-size: 12px;
+}
+.auth-register-page .register-field input::placeholder,
+.auth-register-page .register-select-trigger .is-placeholder {
+  color: #7d8aa0;
+}
+.auth-register-page .register-select-trigger:disabled .is-placeholder { color: #9aa5b6; }
+.auth-register-page .register-select-option {
+  min-height: 46px;
+  font-size: 14px;
+}
+.auth-register-page .register-premium-card > p:not(:first-child) {
+  color: #5f6c80;
+  font-size: 14px;
+}

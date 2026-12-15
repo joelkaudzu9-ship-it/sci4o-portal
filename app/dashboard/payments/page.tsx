@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
@@ -112,6 +113,7 @@ function methodIcon(provider: string) {
 }
 
 export default function PaymentsPage() {
+  const router = useRouter();
   const { toast } = useToast();
   const supabase = useMemo(() => createClient(), []);
 
@@ -169,7 +171,7 @@ export default function PaymentsPage() {
       } = await supabase.auth.getUser();
 
       if (authError || !user) {
-        window.location.href = "/login";
+        router.replace("/login");
         return;
       }
 
@@ -260,7 +262,7 @@ export default function PaymentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, selectedTermId]);
+  }, [supabase, selectedTermId, router]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load / reset on term change

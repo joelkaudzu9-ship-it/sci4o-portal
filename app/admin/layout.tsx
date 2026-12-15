@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import Link from "next/link";
 import Image from "next/image";
@@ -9,6 +10,11 @@ import Sci4OLoader from "@/components/sci4o-loader";
 import AdminNavLink from "./admin-nav-link";
 import AdminToastBridge from "./admin-toast-bridge";
 import "./admin-premium.css";
+
+export const metadata: Metadata = {
+  title: { template: "%s | Admin | SCI4O Connect", default: "Admin | SCI4O Connect" },
+  robots: { index: false, follow: false },
+};
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return <Suspense fallback={<AdminLoading />}><AdminWorkspace>{children}</AdminWorkspace></Suspense>;
