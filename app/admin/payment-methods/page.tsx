@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-dialog";
 
 type Provider = "TNM Mpamba" | "Airtel Money" | "National Bank";
 
@@ -43,6 +44,7 @@ const emptyForm = {
 
 export default function AdminPaymentMethodsPage() {
   const { toast } = useToast();
+  const { confirm, dialog } = useConfirm();
   const supabase = useMemo(() => createClient(), []);
 
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -183,9 +185,12 @@ export default function AdminPaymentMethodsPage() {
   }
 
   async function deleteMethod(method: PaymentMethod) {
-    const confirmed = window.confirm(
-      `Remove the ${method.provider} account (${method.account_number})? This cannot be undone.`
-    );
+    const confirmed = await confirm({
+      title: `Remove the ${method.provider} account?`,
+      description: `${method.account_number} will be deleted and members will no longer see it. This cannot be undone.`,
+      confirmLabel: "Remove account",
+      tone: "danger",
+    });
 
     if (!confirmed) return;
 
@@ -216,6 +221,7 @@ export default function AdminPaymentMethodsPage() {
 
   return (
     <div>
+      {dialog}
       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#1769E8]">

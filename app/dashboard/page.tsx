@@ -62,6 +62,73 @@ const toneStyles: Record<Tone, string> = {
   neutral: "bg-[#EEF1F5] text-[#526176]",
 };
 
+type NextStep = {
+  title: string;
+  text: string;
+  href?: string;
+  cta?: string;
+  className: string;
+};
+
+/** What the member should do next, derived from their current membership state. */
+function getNextStep(status: string, cardIssued: boolean): NextStep | null {
+  const info = "border-[#cfdcf2] bg-[#f1f6fe] text-[#10265C]";
+  const success = "border-[#cce8dc] bg-[#f1fbf6] text-[#135a3f]";
+  const warning = "border-[#f1dcae] bg-[#fff8e8] text-[#6f4700]";
+  const danger = "border-[#f2caca] bg-[#fff5f5] text-[#8f1d28]";
+
+  switch (status) {
+    case "Not registered":
+      return {
+        title: "Apply for your annual membership",
+        text: "Choose the current term and submit your payment proof to start your membership.",
+        href: "/dashboard/payments",
+        cta: "Start application",
+        className: info,
+      };
+    case "Pending verification":
+      return {
+        title: "Your membership is awaiting verification",
+        text: "An administrator reviews each payment. Check your submission, or upload proof if you have not yet.",
+        href: "/dashboard/payments",
+        cta: "View payments",
+        className: warning,
+      };
+    case "Active":
+      return cardIssued
+        ? {
+            title: "Your membership card is ready",
+            text: "Show your digital card and QR code at SCI4O events.",
+            href: "/dashboard/card",
+            cta: "View card",
+            className: success,
+          }
+        : {
+            title: "Upload your ID photo to get your card",
+            text: "Your membership is active. Add a clear ID photo and your digital card will be issued.",
+            href: "/dashboard/id-photo",
+            cta: "Upload ID photo",
+            className: info,
+          };
+    case "Expired":
+      return {
+        title: "Your membership has expired",
+        text: "Renew for the current term to get your card back.",
+        href: "/dashboard/payments",
+        cta: "Renew membership",
+        className: danger,
+      };
+    case "Suspended":
+      return {
+        title: "Your membership is suspended",
+        text: "Please contact the SCI4O administration team to resolve this.",
+        className: danger,
+      };
+    default:
+      return null;
+  }
+}
+
 function formatDate(value: string | null | undefined) {
   if (!value) return "";
   return new Date(`${value}T00:00:00`).toLocaleDateString("en-GB", {
@@ -275,6 +342,7 @@ async function DashboardContent() {
   }
 
   const firstName = profile.full_name?.trim().split(/\s+/)[0] || "Member";
+  const nextStep = getNextStep(membershipStatus, cardIssued);
 
   const visibleDashboardLinks = [
     ...dashboardLinks,
@@ -317,6 +385,30 @@ async function DashboardContent() {
             Profile registered
           </div>
         </section>
+
+        {nextStep && (
+          <section
+            aria-label="Your next step"
+            className={`mb-6 flex flex-col gap-4 rounded-2xl border p-5 sm:mb-8 sm:flex-row sm:items-center sm:justify-between sm:p-6 ${nextStep.className}`}
+          >
+            <div>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] opacity-70">
+                Next step
+              </p>
+              <h2 className="mt-1 text-lg font-extrabold tracking-tight">{nextStep.title}</h2>
+              <p className="mt-1 max-w-2xl text-sm leading-6 opacity-85">{nextStep.text}</p>
+            </div>
+            {nextStep.href && (
+              <Link
+                href={nextStep.href}
+                className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#10265C] px-5 text-sm font-bold !text-white shadow-[0_10px_24px_rgba(16,38,92,0.2)] transition hover:bg-[#1a3a80] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1769E8]"
+              >
+                {nextStep.cta}
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            )}
+          </section>
+        )}
 
         {/* OVERVIEW: member ID hero + status tiles */}
         <section
